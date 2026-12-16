@@ -10,6 +10,11 @@
       "repository": "actions/upload-artifact",
       "sha": "ea165f8d65b6e75b540449e92b4886f43607fa02",
       "review": "https://github.com/dinkuskit/template-store/blob/main/.github/workflows/ci.yml"
+    },
+    {
+      "repository": "actions/setup-node",
+      "sha": "820762786026740c76f36085b0efc47a31fe5020",
+      "review": "https://github.com/dinkuskit/commerce/blob/main/.github/workflows/release.yml"
     }
   ]
 }

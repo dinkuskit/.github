@@ -1,0 +1,221 @@
+name: Publish package to npm
+
+# Shared by dinkuskit plugin repositories as a reusable workflow called from
+# release.yml's version-tag run alongside emdash-release.yml:
+#
+#   publish-npm:
+#     name: Publish to npm from the version tag
+#     needs: [release-tag, publish-emdash]
+#     uses: dinkuskit/.github/.github/workflows/npm-publish.yml@<sha>
+#     permissions:
+#       contents: read
+#       id-token: write
+#     with:
+#       version: ${{ needs.release-tag.outputs.version }}
+#       release_mode: ${{ needs.release-tag.outputs.release_mode }}
+#
+# Uses npm OIDC Trusted Publishing (id-token: write, no static NPM_TOKEN secret)
+# so every tag publishes the exact same verified commit to both the EmDash
+# Registry (primary merchant install) and @dinkuskit/* on npm (developer types,
+# CLI, and lockfile pinning). Safe to re-run on retry-publish: already-published
+# versions exit cleanly without failing the release run.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "The pushed tag's version: X.Y.Z (stable) or X.Y.Z-beta.N (beta)"
+        required: true
+        type: string
+      release_mode:
+        description: "Delegated release mode from release.yml ('beta' or 'stable')"
+        required: true
+        type: string
+      build_script:
+        description: "npm script name to build dist artifacts before packing (empty to skip)"
+        required: false
+        type: string
+        default: "build"
+      node_version_file:
+        description: "Path to the Node version file passed to actions/setup-node"
+        required: false
+        type: string
+        default: ".nvmrc"
+      working_directory:
+        description: "Package directory relative to repo root"
+        required: false
+        type: string
+        default: "."
+      dry_run:
+        description: "Pack and verify without publishing to npm"
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      package_name:
+        description: "The published @dinkuskit/* package name"
+        value: ${{ jobs.publish.outputs.package_name }}
+      version:
+        description: "The published package version"
+        value: ${{ jobs.publish.outputs.version }}
+      dist_tag:
+        description: "The npm dist-tag used ('beta' or 'latest')"
+        value: ${{ jobs.publish.outputs.dist_tag }}
+      status:
+        description: "published, already-published, or dry-run"
+        value: ${{ jobs.publish.outputs.status }}
+
+permissions: {}
+
+concurrency:
+  group: npm-publish-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish @dinkuskit package to npm
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && inputs.version != ''
+      && github.ref == format('refs/tags/v{0}', inputs.version)
+      && (
+        (inputs.release_mode == 'beta' && contains(inputs.version, '-beta.'))
+        || (inputs.release_mode == 'stable' && !contains(inputs.version, '-beta.'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      package_name: ${{ steps.meta.outputs.package_name }}
+      version: ${{ steps.meta.outputs.version }}
+      dist_tag: ${{ steps.meta.outputs.dist_tag }}
+      status: ${{ steps.publish.outputs.status }}
+    steps:
+      - name: Check repository visibility
+        if: github.event.repository.visibility != 'public'
+        run: |
+          echo "::error title=Public repository required::npm provenance and OIDC Trusted Publishing require a public GitHub repository."
+          exit 1
+
+      - name: Checkout tagged commit
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ${{ inputs.node_version_file }}
+          cache: npm
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Verify package metadata matches release tag
+        id: meta
+        env:
+          TAG_VERSION: ${{ inputs.version }}
+          RELEASE_MODE: ${{ inputs.release_mode }}
+          BUILD_SCRIPT: ${{ inputs.build_script }}
+          WORKDIR: ${{ inputs.working_directory }}
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'NODE'
+          import fs from "node:fs";
+          import path from "node:path";
+
+          const workdir = process.env.WORKDIR || ".";
+          const tagVersion = process.env.TAG_VERSION || "";
+          const mode = process.env.RELEASE_MODE || "";
+          const buildScript = process.env.BUILD_SCRIPT || "";
+          const outputPath = process.env.GITHUB_OUTPUT;
+
+          if (path.isAbsolute(workdir) || workdir.split(/[\\/]/).includes("..")) {
+            throw new Error(`working_directory must stay inside the repo: ${workdir}`);
+          }
+          if (buildScript && !/^[A-Za-z0-9:_-]+$/.test(buildScript)) {
+            throw new Error(`Invalid build_script name: ${buildScript}`);
+          }
+
+          const pkgPath = path.join(workdir, "package.json");
+          const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+
+          if (typeof pkg.name !== "string" || !pkg.name.startsWith("@dinkuskit/")) {
+            throw new Error(`Expected @dinkuskit/* package name, found: ${String(pkg.name)}`);
+          }
+          if (pkg.private === true) {
+            throw new Error(`Refusing to publish private package: ${pkg.name}`);
+          }
+          if (pkg.version !== tagVersion) {
+            throw new Error(`package.json version (${pkg.version}) != tag version (${tagVersion})`);
+          }
+          if (buildScript && (!pkg.scripts || typeof pkg.scripts[buildScript] !== "string")) {
+            throw new Error(`Missing npm script "${buildScript}" in ${pkgPath}`);
+          }
+
+          const distTag = mode === "beta" ? "beta" : "latest";
+          fs.appendFileSync(outputPath, `package_name=${pkg.name}\n`);
+          fs.appendFileSync(outputPath, `version=${pkg.version}\n`);
+          fs.appendFileSync(outputPath, `dist_tag=${distTag}\n`);
+          console.log(`Verified ${pkg.name}@${pkg.version} -> dist-tag "${distTag}"`);
+          NODE
+
+      - name: Check whether version is already published on npm
+        id: existing
+        env:
+          PKG_NAME: ${{ steps.meta.outputs.package_name }}
+          PKG_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if npm view "${PKG_NAME}@${PKG_VERSION}" version --json >/dev/null 2>&1; then
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+            echo "${PKG_NAME}@${PKG_VERSION} is already published on npm; skipping publish."
+          else
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install dependencies
+        if: steps.existing.outputs.already_published != 'true'
+        working-directory: ${{ inputs.working_directory }}
+        run: npm ci
+
+      - name: Build package artifacts
+        if: steps.existing.outputs.already_published != 'true' && inputs.build_script != ''
+        working-directory: ${{ inputs.working_directory }}
+        env:
+          BUILD_SCRIPT: ${{ inputs.build_script }}
+        run: npm run "$BUILD_SCRIPT"
+
+      - name: Verify npm tarball contents
+        if: steps.existing.outputs.already_published != 'true'
+        working-directory: ${{ inputs.working_directory }}
+        run: npm pack --dry-run
+
+      - name: Publish to npm via OIDC Trusted Publishing
+        id: publish
+        working-directory: ${{ inputs.working_directory }}
+        env:
+          ALREADY_PUBLISHED: ${{ steps.existing.outputs.already_published }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          PKG_NAME: ${{ steps.meta.outputs.package_name }}
+          PKG_VERSION: ${{ steps.meta.outputs.version }}
+          DIST_TAG: ${{ steps.meta.outputs.dist_tag }}
+        run: |
+          set -euo pipefail
+          if [ "$ALREADY_PUBLISHED" = "true" ]; then
+            echo "status=already-published" >> "$GITHUB_OUTPUT"
+            echo "## npm: \`${PKG_NAME}@${PKG_VERSION}\` already published" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "status=dry-run" >> "$GITHUB_OUTPUT"
+            echo "## npm dry-run passed for \`${PKG_NAME}@${PKG_VERSION}\` (tag \`${DIST_TAG}\`)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          npm --version
+          npm publish --provenance --access public --tag "$DIST_TAG"
+          echo "status=published" >> "$GITHUB_OUTPUT"
+          echo "## Published \`${PKG_NAME}@${PKG_VERSION}\` to npm (tag \`${DIST_TAG}\`)" >> "$GITHUB_STEP_SUMMARY"
