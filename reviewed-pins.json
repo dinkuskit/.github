@@ -10,6 +10,16 @@
       "repository": "actions/upload-artifact",
       "sha": "ea165f8d65b6e75b540449e92b4886f43607fa02",
       "review": "https://github.com/dinkuskit/template-store/blob/main/.github/workflows/ci.yml"
+    },
+    {
+      "repository": "actions/setup-node",
+      "sha": "820762786026740c76f36085b0efc47a31fe5020",
+      "review": "https://github.com/dinkuskit/commerce/blob/a3586b0072575f0dc1a9224c5cfde1f91ec198b1/.github/workflows/release.yml"
+    },
+    {
+      "repository": "actions/download-artifact",
+      "sha": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
+      "review": "https://github.com/actions/download-artifact/releases/tag/v8.0.2"
     }
   ]
 }
