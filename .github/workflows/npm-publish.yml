@@ -220,6 +220,30 @@ jobs:
         working-directory: ${{ inputs.working_directory }}
         run: npm ci
 
+      - name: Verify stable version or stamp beta version into checkout
+        working-directory: ${{ inputs.working_directory }}
+        env:
+          TAG_VERSION: ${{ inputs.version }}
+          RELEASE_MODE: ${{ inputs.release_mode }}
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'NODE'
+          import fs from "node:fs";
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          const tagVersion = process.env.TAG_VERSION;
+          const mode = process.env.RELEASE_MODE;
+          if (mode === "stable") {
+            if (pkg.version !== tagVersion) {
+              throw new Error(`Stable tag requires package.json version (${pkg.version}) === ${tagVersion}`);
+            }
+          } else if (mode === "beta") {
+            // Release branches cut betas before `changeset version`; stamp checkout only (never committed).
+            pkg.version = tagVersion;
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n", "utf8");
+            console.log(`Stamped checkout package.json version -> ${tagVersion} (beta mode)`);
+          }
+          NODE
+
       - name: Build package artifacts
         if: inputs.build_script != ''
         working-directory: ${{ inputs.working_directory }}
