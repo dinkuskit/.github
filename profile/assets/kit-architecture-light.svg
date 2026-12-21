@@ -27,8 +27,8 @@
   <text x="370" y="78" text-anchor="middle" fill="#065F46" font-size="13" font-weight="700">Your EmDash Site</text>
   <text x="370" y="102" text-anchor="middle" fill="#131718" font-size="11">Astro + Cloudflare</text>
   <text x="370" y="124" text-anchor="middle" fill="#4E5856" font-size="10">template-store</text>
-  <text x="370" y="143" text-anchor="middle" fill="#4E5856" font-size="10">template-services</text>
-  <text x="370" y="162" text-anchor="middle" fill="#4E5856" font-size="10">template-marketing</text>
+  <text x="370" y="143" text-anchor="middle" fill="#4E5856" font-size="10">EmDash CMS + Admin</text>
+  <text x="370" y="162" text-anchor="middle" fill="#4E5856" font-size="10">Cloudflare Workers + D1</text>
   <text x="370" y="192" text-anchor="middle" fill="#6B7573" font-size="9.5">You keep site &amp; data</text>
 
   <line x1="474" y1="130" x2="502" y2="130" stroke="#065F46" stroke-width="2" marker-end="url(#arrow-light)"/>
