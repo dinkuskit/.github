@@ -77,8 +77,6 @@ We aim for independently useful tools, deliberate integrations, portable busines
 | Repository | Best for | Notes |
 | --- | --- | --- |
 | 🛍️&nbsp;[**template-store**](https://github.com/dinkuskit/template-store) | Storefronts built on DinkusKit Commerce | Payments and Ship join it for v1 |
-| 🧰&nbsp;[**template-services**](https://github.com/dinkuskit/template-services) | Service businesses (trades, quotes, bookings) | Astro + EmDash starter |
-| 📣&nbsp;[**template-marketing**](https://github.com/dinkuskit/template-marketing) | Lean marketing and launch sites | Astro + EmDash starter |
 
 <p align="center">✱ &nbsp; ✱ &nbsp; ✱</p>
 
