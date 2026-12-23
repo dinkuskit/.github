@@ -1,20 +1,23 @@
 # DinkusKit vision
 
-DinkusKit helps one accountable operator run a business through independently useful, connected tools—with agents doing more of the routine work as reliability and trust grow.
+DinkusKit is mainstream, portable, self-hosted, peer-composable, agent-operable
+commerce built on [EmDash](https://github.com/emdash-cms/emdash)—helping one
+accountable operator run a business through independently useful, connected
+tools, with agents doing more of the routine work as reliability and trust grow.
 
-DinkusKit helps an accountable owner delegate business operations to people and agents without losing visibility or control.
+DinkusKit helps an accountable owner delegate business operations to people and
+agents without losing visibility or control.
 
-This is a business operating system built around
-[EmDash](https://github.com/emdash-cms/emdash), with commerce as its first
-proving ground. “One operator” means one accountable person directing the
-business, with employees, contractors or agents helping. A business may have
-several stores and websites. Small-business needs guide the initial work;
-there is no fixed company-size ceiling or claim of enterprise readiness.
+Commerce is the first proving ground on the path to a broader business operating
+system. “One operator” means one accountable person directing the business, with
+employees, contractors or agents helping. A business may have several stores and
+websites. Small-business needs guide the initial work; there is no fixed
+company-size ceiling or claim of enterprise readiness.
 
 Our own stores provide real operating needs and proof. DinkusKit must also be
-useful to other merchants, whose requests and priorities should inform its
-development. Existing businesses come first, with approachable onboarding for
-new businesses too.
+useful to developers, agencies and independent merchants, whose requests and
+priorities should inform its development. Existing businesses come first, with
+approachable onboarding for new businesses too.
 
 ## Useful pieces, gradual adoption
 
@@ -36,39 +39,46 @@ not automatically expand that [v1 scope](ROADMAP.md#v1-store-baseline).
 
 ## Packaging and independent operation
 
-Plugins target the EmDash Registry and its actual sandbox and size limits.
-Heavy work, shared operations and provider connections may require separate
-services. Native code-registered entries remain development and test setups;
-capabilities missing from a Registry build must be identified as gaps.
+Product plugins ship as sandboxed EmDash Registry plugins (installed from the
+Registry or mounted via npm `sandboxed: [...]` entries) and must fit EmDash's
+real sandbox and bundle-size limits. Native code-registered plugin entries
+remain development and test setups; capabilities missing from a Registry build
+must be identified as gaps.
 
-Merchants should have a supported way to operate DinkusKit without depending
-on DinkusKit-operated services. The first self-hosting target is the merchant's
-own Cloudflare account, including separately deployed services where needed.
-Business records, history, knowledge and rules should remain portable,
-including when a merchant leaves DinkusKit.
+Merchants run their store directly on their own Cloudflare account (Workers Paid
+and D1) with zero `dinkuskit.com` dependency in checkout. Payments talk straight
+to the merchant's own processor account, and `@dinkuskit/host` runs inside the
+store's own Worker to carry signed messages between sandboxed plugins. Optional
+hosted services (such as hosted Ship for USPS postage) remain deliberate opt-in
+capabilities rather than mandatory checkout intermediaries.
 
-This is a product requirement, not a claim that complete self-hosting or export
-already works. Packaging, authentication and service connection rules still
-need design and proof against upstream EmDash constraints.
+Business records, history, knowledge and rules must remain portable, including
+when a merchant leaves DinkusKit. This is a durable product requirement, not a
+claim that complete data export or self-hosting of every optional hosted service
+already exists today.
 
 ## Clear ownership
 
 | Component | Kind | Owns | Does not own |
 | --- | --- | --- | --- |
-| [Commerce](https://github.com/dinkuskit/commerce) | Registry plugin | Products, authoritative prices and sellability, cart, checkout, the shopper's free or flat-rate shipping charge, orders, receipt records and fulfillment status | A stock ledger, payment processing, postage |
-| [Payments](https://github.com/dinkuskit/payments) | Registry plugin + hosted service | One processor connection per store, processor callbacks, a normalized paid/failed result | Order totals or checkout decisions |
-| [Ship](https://github.com/dinkuskit/ship) | Registry plugin + hosted service | U.S. domestic USPS label quote, purchase, print and tracking, using the merchant's own carrier account | Order totals, stock, payment capture |
-| [Inventory](https://github.com/dinkuskit/inventory) | Registry plugin + hosted service | Physical stock truth, pools and locations, reservations, stock movements and receipts | Pricing, checkout or payments |
-| [Coupons](https://github.com/dinkuskit/coupons) | Registry admin plugin + hosted service | Coupon codes, rules, limits and redemptions, evaluated with a pinned copy of Commerce's own coupon rules | Order totals beyond the discount it returns |
-| [Accounts](https://github.com/dinkuskit/dinkuskit) | Hosted service | Merchant accounts, store identity, consent, and the passes each hosted service accepts | Store content or order data |
-| [Store Template](https://github.com/dinkuskit/template-store) | Starter site | An integrated storefront and proof of the shop-owner journey | Duplicate product, price or stock authorities |
-| EmDash | CMS | Content editing and the human administration framework | DinkusKit's commerce, stock or shipping contracts |
+| [Commerce](https://github.com/dinkuskit/commerce) | Sandboxed Registry plugin (`@dinkuskit/commerce`) | Products, authoritative prices and sellability, cart, checkout, free or flat-rate shipping charge, orders, receipt records and fulfillment status | A stock ledger, payment processing, postage, email delivery |
+| [Payments](https://github.com/dinkuskit/payments) | Direct self-hosted Registry plugin (`@dinkuskit/payments`) | One merchant-owned processor per store (Stripe or Authorize.net keys encrypted in the store), direct provider API calls and webhooks, refunds/voids, and signed settlement evidence—zero `dinkuskit.com` in checkout, no hosted Connect service | Order totals or checkout decisions |
+| [Ship](https://github.com/dinkuskit/ship) | Registry plugin + hosted service (`@dinkuskit/ship`) | U.S. domestic USPS label quote, purchase, print, cancel and tracking using the merchant's own carrier account (stores without Ship fall back to manual tracking) | Order totals, stock, payment capture |
+| [Email](https://github.com/dinkuskit/email) | Sandboxed Registry plugin (`@dinkuskit/email`) | Transactional store emails (`order.paid`, `order.shipped`, `cart.left`) handed to the store's own EmDash email sender, with privacy-preserving logs and retry guards | Order state, SMTP/provider transport, marketing campaigns |
+| [Courier](https://github.com/dinkuskit/courier) | Store Worker library (`@dinkuskit/courier`) | Scheduled in-store event delivery between sandboxed EmDash plugins (stopgap until EmDash ships native plugin events) | Plugin business state or external queues |
+| [Inventory](https://github.com/dinkuskit/inventory) | Local single-store Registry plugin (`@dinkuskit/inventory`) | Physical stock truth, pools and locations, reservations, immutable stock movements and reconciliation (local to the store, not hosted on `dinkuskit.com`) | Pricing, checkout or payments |
+| [Coupons](https://github.com/dinkuskit/coupons) | Registry admin plugin (`@dinkuskit/coupons`) | Coupon codes, rules, limits and redemptions evaluated with Commerce's coupon rules | Order totals beyond the discount it returns |
+| [Accounts](https://github.com/dinkuskit/dinkuskit) | Hosted service (`dinkuskit.com`) | Public website, merchant accounts, store identity, consent, and passes for optional hosted services (such as hosted Ship) | Store content, checkout traffic or order data |
+| [Store Template & Host](https://github.com/dinkuskit/template-store) | Starter site + Worker host library (`@dinkuskit/host` in `packages/host`) | Neutral storefront starter, Cloudflare Workers deploy flow (`pnpm run deploy`), and `@dinkuskit/host` private-route and signed-proof glue between Commerce, Payments, Ship and Courier | Duplicate product, price or stock authorities |
+| [Store Scaffolder](https://github.com/dinkuskit/create) | CLI scaffolder (`@dinkuskit/create`) | `npm create @dinkuskit@latest` pinned, zero-patch store scaffolding and local encryption key setup | Runtime store logic or plugin behavior |
+| [EmDash](https://github.com/emdash-cms/emdash) | CMS | Content editing, plugin sandbox, email sender configuration and the human administration framework | DinkusKit's commerce, stock, payment or shipping contracts |
 
 These are existing component responsibility boundaries, not a claim that every
-listed capability is implemented or independently deployable today. Repository
-charters and verified feature documentation describe individual contracts and
-their current status. New capabilities need their own focused decisions;
-marketing, email and shared knowledge do not yet have a settled package split.
+listed capability is implemented, published or independently deployable today.
+Repository charters and verified feature documentation describe individual
+contracts and their current status. New capabilities need their own focused
+decisions; marketing and shared knowledge do not yet have a settled package
+split.
 
 ## Assistants under the operator's control
 
