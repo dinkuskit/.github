@@ -1,0 +1,244 @@
+name: ClawSweeper queue relay
+
+# Shared by dinkuskit repositories as a reusable workflow called from
+# clawsweeper-dispatch.yml after the caller binds a live pull request:
+#
+#   review:
+#     needs: bind
+#     if: needs.bind.outputs.requested == 'true'
+#     permissions:
+#       contents: read
+#       pull-requests: read
+#     uses: dinkuskit/.github/.github/workflows/clawsweeper-relay.yml@<sha>
+#     with:
+#       pr_number: ${{ needs.bind.outputs.pr_number }}
+#       expected_base_sha: ${{ needs.bind.outputs.base_sha }}
+#       expected_head_sha: ${{ needs.bind.outputs.head_sha }}
+#       publish: ${{ needs.bind.outputs.publish == 'true' }}
+#       force_label_by: ${{ needs.bind.outputs.force_label_by }}
+#       comment_id: ${{ github.event.comment.id }}
+#     secrets:
+#       CLAWSWEEPER_DO_QUEUE_SECRET: ${{ secrets.CLAWSWEEPER_DO_QUEUE_SECRET }}
+#
+# Event transport only. The caller repository identity and live pull request
+# tuple are re-read here, then the bound request is stored as an artifact
+# and admitted through the signed review queue. No product source is checked out.
+
+on:
+  workflow_call:
+    inputs:
+      pr_number:
+        description: Exact open pull request number
+        required: true
+        type: string
+      expected_base_sha:
+        description: Exact current base SHA
+        required: true
+        type: string
+      expected_head_sha:
+        description: Exact pull request head SHA
+        required: true
+        type: string
+      publish:
+        description: Publish native review comments, labels, and state
+        required: true
+        type: boolean
+      force_label_by:
+        description: Verified maintainer who applied the clawsweeper:review force label
+        required: false
+        type: string
+        default: ""
+      comment_id:
+        description: Issue comment ID for a maintainer review command; empty for automatic events
+        required: false
+        type: string
+        default: ""
+    secrets:
+      CLAWSWEEPER_DO_QUEUE_SECRET:
+        description: Shared HMAC secret for the review intake queue
+        required: true
+
+permissions: {}
+
+jobs:
+  relay:
+    name: Admit the bound native review request
+    if: vars.CLAWSWEEPER_SPARK_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Re-read the live pull request tuple
+        id: live
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_REPOSITORY: ${{ github.repository }}
+          TARGET_REPOSITORY_ID: ${{ github.repository_id }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          REQUESTED_BASE: ${{ inputs.expected_base_sha }}
+          REQUESTED_HEAD: ${{ inputs.expected_head_sha }}
+          PUBLISH: ${{ inputs.publish }}
+          FORCE_LABEL_BY: ${{ inputs.force_label_by }}
+          COMMENT_ID: ${{ inputs.comment_id }}
+          EVENT_COMMENT_ID: ${{ github.event.comment.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PYLIVE'
+          import json, os, re, subprocess
+
+          def fail(message):
+              raise SystemExit(message)
+
+          def skip(reason):
+              print(reason)
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+                  out.write('requested=false\n')
+              raise SystemExit(0)
+
+          def field(name, pattern):
+              value = os.environ.get(name, '')
+              if not re.fullmatch(pattern, value):
+                  fail('Invalid review input: ' + name)
+              return value
+
+          def get(path):
+              return json.loads(subprocess.check_output(['gh', 'api', path], text=True))
+
+          target = field('TARGET_REPOSITORY', r'dinkuskit/[A-Za-z0-9_.-]+')
+          repository_id = field('TARGET_REPOSITORY_ID', r'[1-9][0-9]*')
+          number = field('PR_NUMBER', r'[1-9][0-9]*')
+          requested_base = field('REQUESTED_BASE', r'[0-9a-f]{40}')
+          requested_head = field('REQUESTED_HEAD', r'[0-9a-f]{40}')
+          publish = field('PUBLISH', r'true|false')
+          force_label_by = os.environ.get('FORCE_LABEL_BY', '')
+          if force_label_by and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*', force_label_by):
+              fail('Invalid review input: FORCE_LABEL_BY')
+          comment_id = os.environ.get('COMMENT_ID', '') or os.environ.get('EVENT_COMMENT_ID', '')
+          if comment_id and not re.fullmatch(r'[1-9][0-9]*', comment_id):
+              fail('Invalid review input: COMMENT_ID')
+
+          repo = get('repos/' + target)
+          if str(repo.get('id')) != repository_id or repo.get('full_name') != target:
+              fail('Repository identity changed')
+          if repo.get('archived') or repo.get('disabled'):
+              skip('Repository is inactive; skipping native review admission.')
+
+          pull = get(f'repos/{target}/pulls/{number}')
+          if pull.get('number') != int(number) or pull.get('state') != 'open' or pull.get('draft'):
+              skip('Pull request is not ready for native review; skipping admission.')
+          if (pull.get('base') or {}).get('repo', {}).get('id') != repo['id']:
+              skip('Pull request base repository is not allowed; skipping admission.')
+          live_base = ((pull.get('base') or {}).get('sha') or '')
+          live_head = ((pull.get('head') or {}).get('sha') or '')
+          if live_base != requested_base or live_head != requested_head:
+              skip('Pull request tuple moved; skipping stale native review admission.')
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write('requested=true\n')
+              out.write(f'comment_id={comment_id}\n')
+              out.write(f'publish={publish}\n')
+          print(f'Live tuple confirmed for {target}#{number} @ {requested_head}')
+          PYLIVE
+
+      - name: Prepare the native request
+        if: steps.live.outputs.requested == 'true'
+        env:
+          TARGET_REPOSITORY: ${{ github.repository }}
+          TARGET_REPOSITORY_ID: ${{ github.repository_id }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          REQUESTED_BASE: ${{ inputs.expected_base_sha }}
+          REQUESTED_HEAD: ${{ inputs.expected_head_sha }}
+          PUBLISH: ${{ steps.live.outputs.publish }}
+          ORIGIN_REPOSITORY: ${{ github.repository }}
+          ORIGIN_RUN_ID: ${{ github.run_id }}
+          ORIGIN_RUN_ATTEMPT: ${{ github.run_attempt }}
+          COMMENT_ID: ${{ steps.live.outputs.comment_id }}
+          FORCE_LABEL_BY: ${{ inputs.force_label_by }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PYREQUEST' > "$RUNNER_TEMP/clawsweeper-request.json"
+          import json, os, re
+
+          def field(name, pattern):
+              value = os.environ.get(name, '')
+              if not re.fullmatch(pattern, value):
+                  raise SystemExit('Invalid review input: ' + name)
+              return value
+
+          publish = field('PUBLISH', r'true|false') == 'true'
+          payload = {
+              'target_repo': field('TARGET_REPOSITORY', r'dinkuskit/[A-Za-z0-9_.-]+'),
+              'repository_id': field('TARGET_REPOSITORY_ID', r'[1-9][0-9]*'),
+              'pr': field('PR_NUMBER', r'[1-9][0-9]*'),
+              'requested_base': field('REQUESTED_BASE', r'[0-9a-f]{40}'),
+              'requested_head': field('REQUESTED_HEAD', r'[0-9a-f]{40}'),
+              'origin_repository': field('ORIGIN_REPOSITORY', r'dinkuskit/[A-Za-z0-9_.-]+'),
+              'origin_run_id': field('ORIGIN_RUN_ID', r'[1-9][0-9]*'),
+              'origin_run_attempt': field('ORIGIN_RUN_ATTEMPT', r'[1-9][0-9]*'),
+              'comment_id': os.environ.get('COMMENT_ID', ''),
+              'publish': publish,
+          }
+          force_label_by = os.environ.get('FORCE_LABEL_BY', '')
+          if force_label_by:
+              if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*', force_label_by):
+                  raise SystemExit('Invalid review input: FORCE_LABEL_BY')
+              payload['force_label_by'] = force_label_by
+          print(json.dumps({'event_type': 'clawsweeper_native_pr', 'client_payload': payload}))
+          PYREQUEST
+
+      - name: Bind the request to this workflow attempt
+        if: steps.live.outputs.requested == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: clawsweeper-request-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/clawsweeper-request.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Send the bound request
+        if: steps.live.outputs.requested == 'true'
+        env:
+          CLAWSWEEPER_DO_QUEUE_SECRET: ${{ secrets.CLAWSWEEPER_DO_QUEUE_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PYQUEUE'
+          import hashlib, hmac, json, os, sys, urllib.error, urllib.request
+          # The signed queue is the only front door. Admit succeeds or this
+          # sender fails loudly; there is no Actions dispatch fallback.
+          secret = os.environ.get('CLAWSWEEPER_DO_QUEUE_SECRET', '')
+          if not secret:
+              print('ClawSweeper queue secret is not configured.', file=sys.stderr)
+              raise SystemExit(1)
+          with open(os.path.join(os.environ['RUNNER_TEMP'], 'clawsweeper-request.json')) as handle:
+              client_payload = json.load(handle)['client_payload']
+          admit = {
+              'requestId': f"native:{client_payload['origin_run_id']}:{client_payload['origin_run_attempt']}",
+              'repository': client_payload['target_repo'],
+              'pr': int(client_payload['pr']),
+              'base': client_payload['requested_base'],
+              'head': client_payload['requested_head'],
+              'commentId': client_payload['comment_id'],
+              'kind': 'command' if client_payload['comment_id'] else 'automatic',
+              'clientPayload': client_payload,
+          }
+          raw = json.dumps(admit, separators=(',', ':')).encode()
+          signature = 'sha256=' + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+          request = urllib.request.Request(
+              'https://queue.ztoned.com/internal/intake/admit', data=raw, method='POST',
+              headers={'content-type': 'application/json', 'user-agent': 'clawsweeper-queue-client/1.0', 'x-clawsweeper-exact-review-signature': signature})
+          try:
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  result = json.load(response)
+              if result.get('accepted') is not True:
+                  raise ValueError(f"queue rejected admit: {result.get('reason', 'unknown')}")
+              print(f"ClawSweeper queue admit accepted (deduped={result.get('deduped') is True}).")
+          except Exception as error:
+              print(f'ClawSweeper queue admit failed: {error}', file=sys.stderr)
+              raise SystemExit(1)
+          PYQUEUE
+          echo 'Native request delivered. Review completion is recorded by the subscription runtime.'
