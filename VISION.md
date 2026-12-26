@@ -1,5 +1,11 @@
 # DinkusKit vision
 
+> Commerce makes it possible to run a store. Workspace makes it easier to run a store. The ecosystem gives everyone else a reason to make DinkusKit better.
+
+Workspace is a proposed, optional way for merchants to pick up work across
+devices. A merchant could start a homepage draft on a phone and review the same
+draft in the store admin on a laptop.
+
 DinkusKit is mainstream, portable, self-hosted, peer-composable, agent-operable
 commerce built on [EmDash](https://github.com/emdash-cms/emdash)—helping one
 accountable operator run a business through independently useful, connected
