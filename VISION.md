@@ -27,9 +27,11 @@ approachable onboarding for new businesses too.
 
 ## Useful pieces, gradual adoption
 
-Plugins should be independently useful peers. Commerce is not a mandatory hub
-for every business tool. A merchant should be able to adopt a useful piece,
-keep a working existing system, and change the combination over time.
+> Every DinkusKit plugin should be useful on its own, more powerful together, and removable without taking the merchant's work with it.
+
+Plugins are peers. Commerce is not a mandatory hub for every business tool.
+A merchant should be able to adopt a useful piece, keep a working existing
+system, and change the combination over time.
 Integrations with external providers are deliberate supported capabilities,
 not a promise to connect to every product.
 
@@ -120,6 +122,9 @@ catalog or a general workflow designer.
 
 ## Operating principles
 
+- Let EmDash own as much of the underlying CMS behavior as possible. Use its
+  editing, drafts, permissions and publishing first. Document any gap a plugin
+  has to fill.
 - Human admin and agent clients use the same durable, permissioned operations.
 - A non-technical human can operate supported capabilities from the admin
   without changing code; agent routes complement that human surface.
