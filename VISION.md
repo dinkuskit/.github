@@ -122,6 +122,9 @@ catalog or a general workflow designer.
 
 ## Operating principles
 
+- Let EmDash own as much of the underlying CMS behavior as possible. Use its
+  editing, drafts, permissions and publishing first. Document any gap a plugin
+  has to fill.
 - Human admin and agent clients use the same durable, permissioned operations.
 - A non-technical human can operate supported capabilities from the admin
   without changing code; agent routes complement that human surface.
