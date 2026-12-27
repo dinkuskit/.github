@@ -123,6 +123,9 @@ catalog or a general workflow designer.
   and no interest in infrastructure set up a store, run it and recover from
   mistakes? Keep setup short and repeatable. Merchants must be able to
   run the store from the admin without changing code.
+- **Respect merchant authority.** Request only the permissions necessary for
+  each capability. Explain them clearly. Keep merchants in control of what is
+  accessed, shared, changed and published.
 - People and agents use the same durable, permissioned operations.
 - A managed product has one stock authority. Missing or unhealthy stock setup
   must not silently become an invented quantity or a fallback ledger.
