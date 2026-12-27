@@ -1,69 +1,62 @@
 # DinkusKit vision
 
-> Commerce makes it possible to run a store. Workspace makes it easier to run a store. The ecosystem gives everyone else a reason to make DinkusKit better.
+> Build your business on DinkusKit. Own it forever.
 
-Workspace is a proposed, optional way for merchants to pick up work across
-devices. A merchant could start a homepage draft on a phone and review the same
-draft in the store admin on a laptop.
-
-DinkusKit is mainstream, portable, self-hosted, peer-composable, agent-operable
-commerce built on [EmDash](https://github.com/emdash-cms/emdash)—helping one
-accountable operator run a business through independently useful, connected
-tools, with agents doing more of the routine work as reliability and trust grow.
+DinkusKit brings open-source, self-hosted commerce to
+[EmDash](https://github.com/emdash-cms/emdash). Start with one tool and
+connect others as your business grows.
 
 DinkusKit helps an accountable owner delegate business operations to people and
 agents without losing visibility or control.
 
-Commerce is the first proving ground on the path to a broader business operating
-system. “One operator” means one accountable person directing the business, with
-employees, contractors or agents helping. A business may have several stores and
-websites. Small-business needs guide the initial work; there is no fixed
-company-size ceiling or claim of enterprise readiness.
+Commerce is our first step toward a business operating system. One person
+can oversee several stores and sites with help from employees and contractors.
+Agents can take on more routine work as reliability and trust grow.
 
-Our own stores provide real operating needs and proof. DinkusKit must also be
-useful to developers, agencies and independent merchants, whose requests and
-priorities should inform its development. Existing businesses come first, with
-approachable onboarding for new businesses too.
+We test on our own stores. Independent merchants, developers and agencies
+shape our priorities. We start with existing small businesses and make it
+easy to open a first store. There’s no fixed size ceiling or claim of
+enterprise readiness.
 
 ## Useful pieces, gradual adoption
 
 > Every DinkusKit plugin should be useful on its own, more powerful together, and removable without taking the merchant's work with it.
 
-Plugins are peers. Commerce is not a mandatory hub for every business tool.
-A merchant should be able to adopt a useful piece, keep a working existing
-system, and change the combination over time.
-Integrations with external providers are deliberate supported capabilities,
-not a promise to connect to every product.
+Commerce makes it possible to run a store. Workspace makes it easier to run
+a store. The ecosystem gives everyone else a reason to make DinkusKit better.
 
-Each responsibility has one authoritative owner, including when that owner is
-an external provider. Neither an agent nor a second plugin silently creates a
-competing source of truth. Partial adoption should provide real value and make
-remaining human work explicit.
+Imagine starting a homepage draft on your phone. On a laptop, you reopen the
+project in Workspace, compare designs with a teammate on a shared Canvas
+board and ask Pi for a new headline. You choose what goes live in EmDash.
+Workspace, Canvas and Pi are optional parts of that vision.
 
-The first release remains a working EmDash store that a non-technical human
-can run from the admin: manage products, accept a purchase and fulfill a U.S.
-physical order, with understandable recovery. The broader destination does
-not automatically expand that [v1 scope](ROADMAP.md#v1-store-baseline).
+Plugins are peers. Merchants can keep existing systems and adopt one tool at
+a time, even without Commerce. Name supported integrations and make any
+remaining manual work clear. Each responsibility has one authority, which
+may be an external provider. Plugins and agents must never quietly create
+a second source of truth.
+
+The [v1 scope](ROADMAP.md#v1-store-baseline) stays focused on a working EmDash
+store. A merchant must be able to manage products, accept a purchase, fulfill a
+U.S. order for physical goods and recover from errors through the admin.
 
 ## Packaging and independent operation
 
-Product plugins ship as sandboxed EmDash Registry plugins (installed from the
-Registry or mounted via npm `sandboxed: [...]` entries) and must fit EmDash's
-real sandbox and bundle-size limits. Native code-registered plugin entries
-remain development and test setups; capabilities missing from a Registry build
-must be identified as gaps.
+Build for self-hosting first. Ship product plugins through the EmDash Registry.
+Respect its sandbox and bundle limits, including when mounting plugins through
+npm (`sandboxed: [...]`). Reserve native plugin registration for development
+and testing. Document any gaps in the Registry build.
 
-Merchants run their store directly on their own Cloudflare account (Workers Paid
-and D1) with zero `dinkuskit.com` dependency in checkout. Payments talk straight
-to the merchant's own processor account, and `@dinkuskit/host` runs inside the
-store's own Worker to carry signed messages between sandboxed plugins. Optional
-hosted services (such as hosted Ship for USPS postage) remain deliberate opt-in
-capabilities rather than mandatory checkout intermediaries.
+The store runs in the merchant’s Cloudflare account (Workers Paid and D1).
+`@dinkuskit/host` carries signed messages between sandboxed plugins inside
+the store’s Worker. Payments go directly to the merchant’s processor.
+Checkout has no `dinkuskit.com` dependency. Hosted services such as Ship for
+USPS postage are opt-in.
 
-Business records, history, knowledge and rules must remain portable, including
-when a merchant leaves DinkusKit. This is a durable product requirement, not a
-claim that complete data export or self-hosting of every optional hosted service
-already exists today.
+Merchants should be free to move between self-hosting and managed hosting,
+switch providers or leave DinkusKit with their records, history, knowledge,
+rules and work intact. Portability is a requirement. We don’t yet claim
+complete exports or self-hosting support for every optional service.
 
 ## Clear ownership
 
@@ -122,12 +115,15 @@ catalog or a general workflow designer.
 
 ## Operating principles
 
-- Let EmDash own as much of the underlying CMS behavior as possible. Use its
-  editing, drafts, permissions and publishing first. Document any gap a plugin
-  has to fill.
-- Human admin and agent clients use the same durable, permissioned operations.
-- A non-technical human can operate supported capabilities from the admin
-  without changing code; agent routes complement that human surface.
+- **Grow with EmDash.** Help merchants discover EmDash through everyday use.
+  Preserve its identity and conventions. Let EmDash own as much of the
+  underlying CMS behavior as possible. Use its editing, drafts, permissions
+  and publishing first. Document any gap a plugin has to fill.
+- **Make self-hosting approachable.** Can someone with a great business idea
+  and no interest in infrastructure set up a store, run it and recover from
+  mistakes? Keep setup short and repeatable. Merchants must be able to
+  run the store from the admin without changing code.
+- People and agents use the same durable, permissioned operations.
 - A managed product has one stock authority. Missing or unhealthy stock setup
   must not silently become an invented quantity or a fallback ledger.
 - Public storefront facts come from their owning systems, not a second copy in
@@ -139,17 +135,14 @@ catalog or a general workflow designer.
 
 ## Direction, not a release claim
 
-Research evidence, accepted designs and active work are distinct. Priority and
-maturity are independent: an important question may need research, and a
-finished design may wait. Experiments can be discarded while their useful
-conclusions are retained. Research informs a concrete decision; feature counts
-or another product's design do not create implementation commitments.
+Distinguish research, accepted designs and active work. An urgent question
+may need research. A finished design can wait. Choose commitments for the
+business problems they solve.
 
-This document records durable product direction. [Scope and planning](ROADMAP.md)
-preserves the v1 baseline and explains how work is selected. Neither document
-declares a launch date, release readiness or permission to publish or deploy.
-Product contracts belong to focused decisions in the owning repository;
-[contributor guidance](CONTRIBUTING.md) explains how to raise them.
+[Scope and planning](ROADMAP.md) explains how we select work and preserves
+the v1 baseline. Neither document sets a launch date, declares readiness or
+authorizes publication or deployment. Propose product contracts in the owning
+repository using the [contributor guidance](CONTRIBUTING.md).
 
 ---
 
