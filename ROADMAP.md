@@ -19,6 +19,12 @@ retire workarounds once a tested EmDash release covers the need.
   preserve work on removal. Adopt [release verification](https://github.com/emdash-cms/emdash/issues/5555)
   as the Registry supports it.
 
+**Organize your work across EmDash.** Test [Workspace](https://github.com/dinkuskit/workspace)
+as the only plugin on a site. Group pages for a magazine issue and reopen
+the project with a teammate. Then link a gallery from a third-party plugin.
+Let that plugin check each person’s access when opening the link. Remove the
+link and verify the gallery is intact. Offer help that people can skip.
+
 ## Shape the storefront together
 
 - **Edit while browsing.** Mark editable blocks on the starter storefront
@@ -27,11 +33,11 @@ retire workarounds once a tested EmDash release covers the need.
   [stable keys for blocks](https://github.com/emdash-cms/emdash/issues/5551)
   so an edit still targets the right block after a reorder.
 - **Finish on any device.** Save a draft on a phone. Reopen that exact
-  revision from a [Workspace](https://github.com/dinkuskit/workspace)
-  project on a laptop. Compare headlines with a teammate on the infinite
-  board in [Canvas](https://github.com/dinkuskit/canvas). Ask
-  [Pi](https://github.com/dinkuskit/pi) for another option. Preview the
-  real storefront before publishing in EmDash.
+  revision from a Workspace project on a laptop. Explore the storefront
+  on the infinite board in [Canvas](https://github.com/dinkuskit/canvas).
+  Focus a page or compare designs with a teammate. If you choose
+  [Pi](https://github.com/dinkuskit/pi), ask what still needs attention
+  in the project. Preview the real storefront before publishing in EmDash.
 
 Use EmDash’s [suggestions](https://github.com/emdash-cms/emdash/issues/5546),
 [roles](https://github.com/emdash-cms/emdash/issues/5547) and
@@ -42,11 +48,11 @@ ship. Keep approval, draft saving and publication separate.
 
 - **Coordinate several stores.** Follow [EmDash Fleet](https://github.com/emdash-cms/emdash/issues/5544)
   for site maintenance. Use Workspace to run the businesses behind those
-  sites. A campaign should link to resources from any participating plugin,
-  including third-party tools. Each plugin controls access. Removing a
-  card leaves the original intact.
-- **Move hosts with confidence.** Export records, history and projects.
-  Restore them on a fresh installation and reconnect credentials separately.
+  sites. Require separate permission from each site before linking work
+  across stores.
+- **Move hosts with confidence.** Export records, history, projects and
+  reusable checks. Restore them on a fresh installation, verify the links
+  and reconnect credentials separately.
   Borrow EmDash’s [import reporting](https://github.com/emdash-cms/emdash/issues/5553)
   idea and list anything missing. Prove this round trip before offering
   managed hosting of the same software.
@@ -125,6 +131,10 @@ through scoped EmDash OAuth and MCP? Can two people reconnect without
 overwriting each other’s changes? Can an editor resume a conversation
 on another device while keeping personal model access separate from
 opt-in store billing?
+
+Can one editor save a recurring check and another run it against current
+content after a restart, with the assistant disconnected? Try existing
+EmDash features first. The project should remain useful with Pi removed.
 
 Self-hosting optional services such as Ship, shared knowledge storage, detailed
 agent permissions and marketing boundaries need separate decisions.
