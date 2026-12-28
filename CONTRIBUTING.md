@@ -31,7 +31,7 @@ instead of opening duplicate threads.
 | **Bug fixes** | Open a PR directly with a real reproduced failure (or link a maintainer-accepted issue) and a regression test. |
 | **Docs / typos** | Open a PR directly. |
 | **New features** | Open an issue in the owning repo and wait for maintainer agreement before writing code. |
-| **Cross-plugin contract changes** | Open an issue first (for example, D10 HMAC proof contracts or anything affecting Commerce's 128 KiB Registry bundle budget). |
+| **Cross-plugin contract changes** | Open an issue first (for example, D10 HMAC proof contracts or anything affecting a Registry plugin's release reserve or the 128 KiB per-file Registry limit). |
 | **Refactor-only / cleanup PRs** | Do not open drive-by refactor-only, speculative cleanup, or bulk/spray PRs unless a maintainer asked for them. |
 
 Research and upstream findings are welcome on relevant issues—state what the
@@ -71,6 +71,44 @@ human-written code:
   changes). Write a plain-language upgrade note for users, not a diff summary.
 - **Stay focused:** Keep one concern per PR and separate what is proposed,
   implemented, tested, and released.
+
+## Registry plugin release reserves
+
+Keep room for an urgent merchant fix so it can ship without rewriting
+unrelated code. Each plugin's release checks must measure the actual package.
+
+**Pilot budgets.** The `dinkuskit/commerce` and `dinkuskit/payments` pilots
+target **120 KiB (122,880 bytes)** for the decompressed `backend.js` in each
+Registry package. That leaves an **8 KiB (8,192 bytes)** reserve below the
+[Registry's per-file limit](https://docs.emdashcms.com/plugins/creating-plugins/publishing/#validation).
+Other plugins keep their existing checks until maintainers review both
+pilots and choose reserves based on each plugin's measured needs.
+
+The [EmDash CLI](https://github.com/emdash-cms/emdash/blob/e40f24f6706db2d86d4160c23bdf2b01e6f0280d/packages/plugin-cli/src/bundle/utils.ts#L26-L32)
+limits each decompressed file to **128 KiB (131,072 bytes)** and the entire
+decompressed bundle to **256 KiB (262,144 bytes)** and **20 files**.
+No exception can exceed any of these limits.
+
+In pilot checks and PRs, report the exact decompressed size of the packaged
+`backend.js` in bytes and the change from baseline. Show the remaining
+internal budget and remaining Registry capacity separately. Include the
+total decompressed bundle size and file count.
+
+**Reserve exceptions.** Maintainers may approve a high-value improvement
+that uses part of the reserve if enough room remains for urgent fixes.
+Only an urgent fix for an active merchant incident may use the last byte.
+Maintainers judge urgency and must explicitly approve every exception,
+including an emergency fix.
+
+Bind approval to the exact plugin, release and measured artifact. Record
+the merchant benefit, alternatives tried, extra bytes above the target,
+remaining capacity, approving maintainer, recovery owner and deadline.
+A changed artifact requires fresh review and approval. The normal target
+stays in place. This policy grants no exception.
+
+Link pilot PRs and follow-up reserve changes to the
+[tracking issue](https://github.com/dinkuskit/.github/issues/33) with
+`Refs dinkuskit/.github#33` so it stays open for cross-plugin decisions.
 
 ## Security and release boundaries
 
