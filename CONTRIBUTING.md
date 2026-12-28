@@ -31,7 +31,7 @@ instead of opening duplicate threads.
 | **Bug fixes** | Open a PR directly with a real reproduced failure (or link a maintainer-accepted issue) and a regression test. |
 | **Docs / typos** | Open a PR directly. |
 | **New features** | Open an issue in the owning repo and wait for maintainer agreement before writing code. |
-| **Cross-plugin contract changes** | Open an issue first (for example, D10 HMAC proof contracts or anything affecting Commerce's 128 KiB Registry bundle budget). |
+| **Cross-plugin contract changes** | Open an issue first (for example, D10 HMAC proof contracts or anything affecting a Registry plugin's release reserve or the 128 KiB per-file Registry limit). |
 | **Refactor-only / cleanup PRs** | Do not open drive-by refactor-only, speculative cleanup, or bulk/spray PRs unless a maintainer asked for them. |
 
 Research and upstream findings are welcome on relevant issues—state what the
@@ -71,6 +71,47 @@ human-written code:
   changes). Write a plain-language upgrade note for users, not a diff summary.
 - **Stay focused:** Keep one concern per PR and separate what is proposed,
   implemented, tested, and released.
+
+## Registry plugin release reserves
+
+Keep a deliberate release reserve inside each EmDash Registry plugin so an
+urgent merchant fix can ship without first rewriting unrelated code. This
+section states the shared policy; it does not prove packaged or runtime
+behavior, which must be verified by the owning repository's checks against the
+measured artifact.
+
+- **Pilot budgets:** The two initial pilots—`dinkuskit/commerce` and
+  `dinkuskit/payments`—retain an internal per-file target of **120 KiB
+  (122,880 bytes)**, leaving an **8 KiB (8,192 bytes)** emergency reserve below
+  the **128 KiB (131,072 bytes)** [EmDash Registry per-file
+  limit](https://docs.emdashcms.com/plugins/creating-plugins/publishing/#validation).
+  Other Registry plugins keep their existing checks until both pilots are
+  reviewed and per-plugin reserves are chosen from measured needs.
+- **Internal target vs. upstream ceiling:** Treat the internal target as
+  separate from the upstream Registry ceiling. The [EmDash
+  CLI](https://github.com/emdash-cms/emdash/blob/e40f24f6706db2d86d4160c23bdf2b01e6f0280d/packages/plugin-cli/src/bundle/utils.ts#L26-L32)
+  enforces **decompressed** size limits: **128 KiB (131,072 bytes)** per file,
+  **256 KiB (262,144 bytes)** total bundle size, and **20 files** maximum. All
+  upstream per-file, aggregate size, and file-count checks always apply.
+- **Separate reporting:** Pilot checks and PRs report the measured packaged
+  artifact (such as packaged `backend.js`), exact decompressed bytes, change
+  from baseline, remaining internal budget (to 122,880 bytes), and remaining
+  Registry capacity (to 131,072 bytes) as separate values alongside aggregate
+  bundle size and file-count results.
+- **Scoped exceptions and recovery:** Using part of the emergency reserve
+  requires explicit maintainer approval and must stay within all upstream
+  Registry limits. Each exception is bound to the named **plugin**, specific
+  **release**, and exact measured **artifact**, and must record the **extra
+  bytes** above the internal target, clear **merchant benefit**, **alternatives**
+  tried, **emergency room left** below 131,072 bytes, **approving maintainer**,
+  and a **dated recovery owner** responsible for reclaiming the space. Any
+  change to the measured artifact invalidates the approval and requires fresh
+  maintainer review. Exceptions never raise the normal internal target or allow
+  a blanket override, and this policy grants no exception.
+- **Tracking PRs:** Link pilot PRs and follow-up reserve changes to the shared
+  tracking issue [`dinkuskit/.github#33`](https://github.com/dinkuskit/.github/issues/33)
+  using a non-closing reference (for example, `Refs dinkuskit/.github#33`) so
+  cross-repository decisions and pilot reviews stay in one place.
 
 ## Security and release boundaries
 
