@@ -22,12 +22,21 @@ enterprise readiness.
 
 > Every DinkusKit plugin should be useful on its own, more powerful together, and removable without taking the merchant's work with it.
 
-Commerce makes it possible to run a store. Workspace makes it easier to run
-a store. The ecosystem gives everyone else a reason to make DinkusKit better.
+Give people a reason to start with any one plugin. A writer should be able
+to organize a magazine issue in [Workspace](https://github.com/dinkuskit/workspace)
+on a plain EmDash site. A bookseller might start with Commerce to sell
+the same magazine.
 
-Imagine starting a homepage draft on your phone. On a laptop, you reopen the
-project in Workspace, compare designs with a teammate on a shared Canvas
-board and ask Pi for a new headline. You choose what goes live in EmDash.
+Workspace brings related work together in projects. When a photographer
+links a gallery alongside the articles, the editor can find the photos
+where the team is already working. The gallery plugin gains a new way to
+reach editors and keeps control of its records, actions and permissions.
+
+Imagine opening the launch project for that issue on your laptop
+after starting a draft on your phone. Explore the storefront with a
+teammate in Canvas. Ask Pi what still needs attention. The project gives Pi
+context about your goal. Pi can only use what you’re allowed to access.
+You choose what goes live in EmDash.
 Workspace, Canvas and Pi are optional parts of that vision.
 
 Plugins are peers. Merchants can keep existing systems and adopt one tool at
@@ -99,6 +108,12 @@ Keep proactive assistance selective and group related matters. Start with
 quiet in-app notices, let users opt into delivery outside the app, and respect
 quiet hours and notification preferences. Explain the reason for urgency.
 Notification preferences never grant permission to act.
+
+Assistants should discover what the site supports and consult relevant
+guidance as needed. Help people learn through real work and let them skip
+or revisit a walkthrough. A practitioner should be able to turn a recurring
+task into a tool the team can keep using without the assistant, and choose
+whether to share it with the wider community.
 
 ## Knowledge and continuity
 
