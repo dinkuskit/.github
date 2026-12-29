@@ -117,7 +117,8 @@ per cross-repository decision.
 ## Current implementation status
 
 Check releases and evidence in the owning repositories. Keep implementation
-status there. A merge alone does not establish availability.
+status there. A merge alone does not establish availability. For a cross-plugin
+snapshot pinned to exact commits, see the [compatibility matrix](COMPATIBILITY.md).
 
 - [Commerce](https://github.com/dinkuskit/commerce), [Payments](https://github.com/dinkuskit/payments) and [Ship](https://github.com/dinkuskit/ship)
 - [Inventory](https://github.com/dinkuskit/inventory), [Coupons](https://github.com/dinkuskit/coupons), [Email](https://github.com/dinkuskit/email) and [Courier](https://github.com/dinkuskit/courier)
