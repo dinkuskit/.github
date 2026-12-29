@@ -46,10 +46,12 @@ ship. Keep approval, draft saving and publication separate.
 
 ## Grow without losing control
 
-- **Coordinate several stores.** Follow [EmDash Fleet](https://github.com/emdash-cms/emdash/issues/5544)
-  for site maintenance. Use Workspace to run the businesses behind those
-  sites. Require separate permission from each site before linking work
-  across stores.
+- **Coordinate several sites.** Track [EmDash Fleet](https://github.com/emdash-cms/emdash/issues/5544)
+  for site setup, health checks and updates. As those capabilities ship,
+  test them on two independent sites and bring gaps to the EmDash project.
+  Keep Workspace useful on one site. Before linking work across sites, verify
+  that each site grants access independently and that revoking access on one
+  site prevents its linked content from appearing in the project.
 - **Move hosts with confidence.** Export records, history, projects and
   reusable checks. Restore them on a fresh installation, verify the links
   and reconnect credentials separately.
@@ -63,9 +65,9 @@ Established October 10, 2026 and updated for direct self-hosting. These
 are acceptance criteria. See [implementation status](#current-implementation-status)
 for evidence.
 
-Create the EmDash starter with [`@dinkuskit/create`](https://github.com/dinkuskit/create)
+Create the [EmDash starter](https://github.com/dinkuskit/template-store) with [`@dinkuskit/create`](https://github.com/dinkuskit/create)
 (`npm create @dinkuskit@latest`). Mount the npm plugins in `sandboxed: [...]`.
-[`@dinkuskit/host`](https://github.com/dinkuskit/template-store) coordinates
+[`@dinkuskit/host`](https://github.com/dinkuskit/host) coordinates
 them inside the store’s Worker. Deploy with `pnpm run deploy` to the
 merchant’s Cloudflare Workers Paid account.
 
@@ -117,12 +119,17 @@ per cross-repository decision.
 ## Current implementation status
 
 Check releases and evidence in the owning repositories. Keep implementation
-status there. A merge alone does not establish availability. For a cross-plugin
-snapshot pinned to exact commits, see the [compatibility matrix](COMPATIBILITY.md).
+status there. A merge alone does not establish availability. See [which store tools work
+together](COMPATIBILITY.md) for requirements, fallbacks and test results.
 
-- [Commerce](https://github.com/dinkuskit/commerce), [Payments](https://github.com/dinkuskit/payments) and [Ship](https://github.com/dinkuskit/ship)
-- [Inventory](https://github.com/dinkuskit/inventory), [Coupons](https://github.com/dinkuskit/coupons), [Email](https://github.com/dinkuskit/email) and [Courier](https://github.com/dinkuskit/courier)
-- [Accounts and hosted services](https://github.com/dinkuskit/dinkuskit)
+- **Site tools** — [Pi](https://github.com/dinkuskit/pi) is experimental. [OpenClaw](https://github.com/dinkuskit/openclaw) connects an existing agent to EmDash.
+- **Editing and projects** — [Canvas](https://github.com/dinkuskit/canvas) and [Workspace](https://github.com/dinkuskit/workspace) ship as npm libraries. Their separate EmDash plugins are unreleased.
+- **Store setup** — [Create](https://github.com/dinkuskit/create), [Template Store](https://github.com/dinkuskit/template-store) and [Host](https://github.com/dinkuskit/host)
+- **Store baseline** — [Commerce](https://github.com/dinkuskit/commerce), [Payments](https://github.com/dinkuskit/payments) and [Ship](https://github.com/dinkuskit/ship). Hosted Ship is sandbox-only.
+- **Store extensions** — [Inventory](https://github.com/dinkuskit/inventory), [Shopper Accounts](https://github.com/dinkuskit/accounts), [Reviews](https://github.com/dinkuskit/reviews), [Email](https://github.com/dinkuskit/email) and [Courier](https://github.com/dinkuskit/courier). The separate Inventory service has yet to reach production.
+- **In development** — [Coupons](https://github.com/dinkuskit/coupons) and [Signifyd](https://github.com/dinkuskit/signifyd) (early preview, alpha)
+- **Design proposals** — [Bundles](https://github.com/dinkuskit/bundles) and [Books](https://github.com/dinkuskit/books)
+- **Website and documentation** — [DinkusKit website](https://github.com/dinkuskit/dinkuskit) and [DinkusGuide](https://github.com/dinkuskit/dinkus-guide)
 
 ## Decisions still to make
 
