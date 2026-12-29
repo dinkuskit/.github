@@ -25,12 +25,12 @@ You can use each of these without a store.
 
 | Try this | Start here |
 | --- | --- |
-| Ask for a shorter headline and review the suggestion | [Pi](https://github.com/dinkuskit/pi) · [Connect a model](https://dinkuskit.com/docs/developers/pi) |
-| Group published pages for the next issue of a magazine | [Workspace](https://github.com/dinkuskit/workspace) · [Organize a project](https://dinkuskit.com/docs/developers/workspace) |
-| Compare wording on a page and save a draft | [Canvas](https://github.com/dinkuskit/canvas) · [Try a visual edit](https://dinkuskit.com/docs/developers/canvas) |
-| Pair an existing agent with the EmDash editor | [OpenClaw](https://github.com/dinkuskit/openclaw) |
+| Ask for a shorter headline and review the suggestion | [Pi](https://github.com/dinkuskit/pi) · [Try a headline](https://dinkuskit.com/docs/developers/pi) |
+| Group published pages for the next issue of a magazine | [Workspace](https://github.com/dinkuskit/workspace) · [See a sale project](https://dinkuskit.com/docs/developers/workspace) |
+| Compare wording on a page and save a draft | [Canvas](https://github.com/dinkuskit/canvas) · [Preview a mobile headline](https://dinkuskit.com/docs/developers/canvas) |
+| Connect your agent and gateway to the EmDash editor | [OpenClaw](https://github.com/dinkuskit/openclaw) |
 
-Pi is experimental. Live replies need a companion Worker and a model connection.
+Pi is experimental and available in the EmDash Registry. Live replies need a companion Worker and a model connection.
 Workspace and Canvas are available as npm libraries. You can try their unreleased EmDash plugins locally.
 
 ## Run a store
@@ -42,13 +42,13 @@ Workspace and Canvas are available as npm libraries. You can try their unrelease
 | --- | --- |
 | Products, cart and orders | [Commerce](https://github.com/dinkuskit/commerce) |
 | Card payments through Stripe or Authorize.net | [Payments](https://github.com/dinkuskit/payments) with Commerce |
-| USPS labels and tracking | [Ship](https://github.com/dinkuskit/ship) with a shipping service |
-| Stock counts and movements | [Inventory](https://github.com/dinkuskit/inventory) |
-| Shopper sign-in and saved addresses | [Accounts](https://github.com/dinkuskit/accounts) with storefront sign-in pages |
-| Order updates and customer feedback | [Email](https://github.com/dinkuskit/email) and [Reviews](https://github.com/dinkuskit/reviews) |
+| USPS rates and test labels for paid Commerce orders | [Ship](https://github.com/dinkuskit/ship) with a shipping service. Hosted Ship runs in a sandbox. |
+| Stock counts and movements | [Inventory](https://github.com/dinkuskit/inventory) with a separate service, still in testing |
+| Shopper sign-in and saved addresses | [Accounts](https://github.com/dinkuskit/accounts) with storefront sign-in pages and an email sender |
+| Order updates and customer feedback | [Email](https://github.com/dinkuskit/email) and [Reviews](https://github.com/dinkuskit/reviews) need Commerce, Courier and a sender. Reviews also needs a storefront review page. |
 | Scheduled delivery of events between plugins | [Courier](https://github.com/dinkuskit/courier), a library for store developers |
 
-[Coupons](https://github.com/dinkuskit/coupons) is in development. [Signifyd](https://github.com/dinkuskit/signifyd) is an early preview for fraud screening.
+[Coupons](https://github.com/dinkuskit/coupons) is in development. [Signifyd](https://github.com/dinkuskit/signifyd) is an early preview (alpha) for fraud screening.
 [Bundles](https://github.com/dinkuskit/bundles) and [Books](https://github.com/dinkuskit/books) are design proposals.
 
 ## Help build DinkusKit

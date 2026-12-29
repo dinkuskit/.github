@@ -38,6 +38,13 @@ context about your goal. Pi can only use what you’re allowed to access.
 You choose what goes live in EmDash.
 Workspace, Canvas and Pi are optional parts of that vision.
 
+For teams running several sites, build on [EmDash Fleet](https://github.com/emdash-cms/emdash/blob/main/proposals/fleet-tooling.md)
+as it ships. Fleet is designed to create sites, check their status and
+coordinate updates. Workspace organizes the work people do on those sites.
+For a magazine launch, Fleet could show which sites need an upgrade while
+Workspace keeps the issue’s pages and cover designs together. Each site
+decides who may access its content.
+
 Plugins are peers. Merchants can keep existing systems and adopt one tool at
 a time, even without Commerce. Name supported integrations and make any
 remaining manual work clear. Each responsibility has one authority, which
@@ -72,21 +79,21 @@ complete exports or self-hosting support for every optional service.
 | --- | --- | --- | --- |
 | [Commerce](https://github.com/dinkuskit/commerce) | Sandboxed Registry plugin (`@dinkuskit/commerce`) | Products, authoritative prices and sellability, cart, checkout, free or flat-rate shipping charge, orders, receipt records and fulfillment status | A stock ledger, payment processing, postage, email delivery |
 | [Payments](https://github.com/dinkuskit/payments) | Direct self-hosted Registry plugin (`@dinkuskit/payments`) | One merchant-owned processor per store (Stripe or Authorize.net keys encrypted in the store), direct provider API calls and webhooks, refunds/voids, and signed settlement evidence—zero `dinkuskit.com` in checkout, no hosted Connect service | Order totals or checkout decisions |
-| [Ship](https://github.com/dinkuskit/ship) | Registry plugin + hosted service (`@dinkuskit/ship`) | U.S. domestic USPS label quote, purchase, print, cancel and tracking using the merchant's own carrier account (stores without Ship fall back to manual tracking) | Order totals, stock, payment capture |
+| [Ship](https://github.com/dinkuskit/ship) | Registry plugin (`@dinkuskit/ship`) with a shipping service. Hosted Ship is sandbox-only. | U.S. domestic USPS label quote, purchase, print, cancel and tracking using the merchant's own carrier account (stores without Ship fall back to manual tracking) | Order totals, stock, payment capture |
 | [Email](https://github.com/dinkuskit/email) | Sandboxed Registry plugin (`@dinkuskit/email`) | Transactional store emails (`order.paid`, `order.shipped`, `cart.left`) handed to the store's own EmDash email sender, with privacy-preserving logs and retry guards | Order state, SMTP/provider transport, marketing campaigns |
 | [Courier](https://github.com/dinkuskit/courier) | Store Worker library (`@dinkuskit/courier`) | Scheduled in-store event delivery between sandboxed EmDash plugins (stopgap until EmDash ships native plugin events) | Plugin business state or external queues |
-| [Inventory](https://github.com/dinkuskit/inventory) | Local single-store Registry plugin (`@dinkuskit/inventory`) | Physical stock truth, pools and locations, reservations, immutable stock movements and reconciliation (local to the store, not hosted on `dinkuskit.com`) | Pricing, checkout or payments |
-| [Coupons](https://github.com/dinkuskit/coupons) | Registry admin plugin (`@dinkuskit/coupons`, unreleased) | Coupon codes, rules, limits and redemptions evaluated with Commerce's coupon rules | Order totals beyond the discount it returns |
+| [Inventory](https://github.com/dinkuskit/inventory) | Registry plugin (`@dinkuskit/inventory`) with a separate single-store service still in testing | Physical stock truth, pools and locations, reservations, immutable stock movements and reconciliation (local to the store, not hosted on `dinkuskit.com`) | Pricing, checkout or payments |
+| [Coupons](https://github.com/dinkuskit/coupons) | Sandboxed plugin in local development (`@dinkuskit/coupons`, private and unreleased) | Coupon codes, rules, limits and redemptions evaluated with Commerce's coupon rules | Order totals beyond the discount it returns |
 | [Shopper Accounts](https://github.com/dinkuskit/accounts) | Sandboxed Registry plugin (`dinkus-accounts` / `@dinkuskit/accounts`) | Shopper email-code sign-in, session tokens, and saved delivery address and phone per store | Merchant `dinkuskit.com` accounts, order records, or storefront page UI |
 | [Reviews](https://github.com/dinkuskit/reviews) | Sandboxed Registry plugin (`dinkus-reviews`) | Buyer ratings, moderation and review requests | Order records, shopper accounts, or storefront `/review` page rendering |
-| [Signifyd](https://github.com/dinkuskit/signifyd) | Sandboxed plugin (`@dinkuskit/signifyd`, early preview) | Order screening and webhook verification | Checkout totals, payment capture, or order fulfillment |
+| [Signifyd](https://github.com/dinkuskit/signifyd) | Sandboxed plugin (`@dinkuskit/signifyd`, early preview (alpha)) | Order screening and webhook verification | Checkout totals, payment capture, or order fulfillment |
 | [Host](https://github.com/dinkuskit/host) | Store Worker library (`@dinkuskit/host`) | Signed requests, checkout coordination, webhooks and reconciliation inside the store Worker | Storefront design, catalog or payment processing |
 | [Template Store](https://github.com/dinkuskit/template-store) | Starter site (`starter/`) | Neutral Astro storefront starter and Cloudflare Workers deploy flow (`pnpm run deploy`) wired to `@dinkuskit/host` | Duplicate product, price or stock authorities, or `@dinkuskit/host` runtime maintenance |
 | [Store Scaffolder](https://github.com/dinkuskit/create) | CLI scaffolder (`@dinkuskit/create`) | `npm create @dinkuskit@latest` pinned, zero-patch store scaffolding and local encryption key setup | Runtime store logic or plugin behavior |
-| [Pi](https://github.com/dinkuskit/pi) | Sandboxed Registry plugin (`dinkus-pi`) + companion Worker (`@dinkuskit/pi-worker`) | Prompting a connected model and reviewing suggested edits | Direct page publishing, model hosting, or store checkout |
+| [Pi](https://github.com/dinkuskit/pi) | Experimental Registry plugin (`dinkus-pi`). Live replies need a companion Worker (`@dinkuskit/pi-worker`) and a connected model. | Prompting a connected model and reviewing suggested edits | Direct page publishing, model hosting, or store checkout |
 | [Workspace](https://github.com/dinkuskit/workspace) | Project library (`@dinkuskit/workspace`, EmDash plugin unreleased) | Organizing links to resources by project under existing permissions | Linked records or access to the source resources |
 | [Canvas](https://github.com/dinkuskit/canvas) | Embeddable npm library (`@dinkuskit/canvas`, EmDash plugin unreleased) | Visual headline edits on a preview, draft comparison, and saving EmDash drafts on a trusted host | Publishing live pages, storefront hosting, or assistant execution |
-| [OpenClaw](https://github.com/dinkuskit/openclaw) | EmDash plugin and bridge (`@dinkuskit/openclaw`) | Pairing an existing agent and reviewing suggestions in EmDash | Gateway hosting or publishing decisions |
+| [OpenClaw](https://github.com/dinkuskit/openclaw) | Choose one installation of `@dinkuskit/openclaw`, either the sandboxed Registry plugin (`dinkus-openclaw`) or the native integration | Pairing an existing agent and reviewing suggestions in EmDash | Gateway hosting or publishing decisions |
 | [DinkusKit Website](https://github.com/dinkuskit/dinkuskit) | Public website and hosted merchant accounts (`dinkuskit.com`) | Public website, documentation, merchant accounts, store identity, consent, and passes for optional hosted services (such as hosted Ship) | Store content, checkout traffic, order data, or shopper sign-in |
 | [DinkusGuide](https://github.com/dinkuskit/dinkus-guide) | Read-only documentation guide and evaluation suite | Source-backed read-only answers over pinned DinkusKit and EmDash documentation | Store administration, CMS writes, or live order operations |
 | [Bundles](https://github.com/dinkuskit/bundles) | Design stub (`@dinkuskit/bundles`, unreleased) | Planned mix-and-match product extension for Commerce | Core Commerce line graph or checkout lifecycle |
