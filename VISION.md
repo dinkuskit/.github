@@ -2,12 +2,11 @@
 
 > Build your business on DinkusKit. Own it forever.
 
-DinkusKit brings open-source, self-hosted commerce to
+DinkusKit builds open-source tools for managing websites and running your own store on
 [EmDash](https://github.com/emdash-cms/emdash). Start with one tool and
 connect others as your business grows.
 
-DinkusKit helps an accountable owner delegate business operations to people and
-agents without losing visibility or control.
+Owners can delegate work to people and agents while keeping control of what changes on their sites.
 
 Commerce is our first step toward a business operating system. One person
 can oversee several stores and sites with help from employees and contractors.
@@ -34,7 +33,7 @@ reach editors and keeps control of its records, actions and permissions.
 
 Imagine opening the launch project for that issue on your laptop
 after starting a draft on your phone. Explore the storefront with a
-teammate in Canvas. Ask Pi what still needs attention. The project gives Pi
+teammate in [Canvas](https://github.com/dinkuskit/canvas). Ask [Pi](https://github.com/dinkuskit/pi) what still needs attention. The project gives Pi
 context about your goal. Pi can only use what you’re allowed to access.
 You choose what goes live in EmDash.
 Workspace, Canvas and Pi are optional parts of that vision.
@@ -57,8 +56,8 @@ npm (`sandboxed: [...]`). Reserve native plugin registration for development
 and testing. Document any gaps in the Registry build.
 
 The store runs in the merchant’s Cloudflare account (Workers Paid and D1).
-`@dinkuskit/host` carries signed messages between sandboxed plugins inside
-the store’s Worker. Payments go directly to the merchant’s processor.
+[`@dinkuskit/host`](https://github.com/dinkuskit/host) carries signed messages
+between sandboxed plugins inside the store’s Worker. Payments go directly to the merchant’s processor.
 Checkout has no `dinkuskit.com` dependency. Hosted services such as Ship for
 USPS postage are opt-in.
 
@@ -77,10 +76,21 @@ complete exports or self-hosting support for every optional service.
 | [Email](https://github.com/dinkuskit/email) | Sandboxed Registry plugin (`@dinkuskit/email`) | Transactional store emails (`order.paid`, `order.shipped`, `cart.left`) handed to the store's own EmDash email sender, with privacy-preserving logs and retry guards | Order state, SMTP/provider transport, marketing campaigns |
 | [Courier](https://github.com/dinkuskit/courier) | Store Worker library (`@dinkuskit/courier`) | Scheduled in-store event delivery between sandboxed EmDash plugins (stopgap until EmDash ships native plugin events) | Plugin business state or external queues |
 | [Inventory](https://github.com/dinkuskit/inventory) | Local single-store Registry plugin (`@dinkuskit/inventory`) | Physical stock truth, pools and locations, reservations, immutable stock movements and reconciliation (local to the store, not hosted on `dinkuskit.com`) | Pricing, checkout or payments |
-| [Coupons](https://github.com/dinkuskit/coupons) | Registry admin plugin (`@dinkuskit/coupons`) | Coupon codes, rules, limits and redemptions evaluated with Commerce's coupon rules | Order totals beyond the discount it returns |
-| [Accounts](https://github.com/dinkuskit/dinkuskit) | Hosted service (`dinkuskit.com`) | Public website, merchant accounts, store identity, consent, and passes for optional hosted services (such as hosted Ship) | Store content, checkout traffic or order data |
-| [Store Template & Host](https://github.com/dinkuskit/template-store) | Starter site + Worker host library (`@dinkuskit/host` in `packages/host`) | Neutral storefront starter, Cloudflare Workers deploy flow (`pnpm run deploy`), and `@dinkuskit/host` private-route and signed-proof glue between Commerce, Payments, Ship and Courier | Duplicate product, price or stock authorities |
+| [Coupons](https://github.com/dinkuskit/coupons) | Registry admin plugin (`@dinkuskit/coupons`, unreleased) | Coupon codes, rules, limits and redemptions evaluated with Commerce's coupon rules | Order totals beyond the discount it returns |
+| [Shopper Accounts](https://github.com/dinkuskit/accounts) | Sandboxed Registry plugin (`dinkus-accounts` / `@dinkuskit/accounts`) | Shopper email-code sign-in, session tokens, and saved delivery address and phone per store | Merchant `dinkuskit.com` accounts, order records, or storefront page UI |
+| [Reviews](https://github.com/dinkuskit/reviews) | Sandboxed Registry plugin (`dinkus-reviews`) | Buyer ratings, moderation and review requests | Order records, shopper accounts, or storefront `/review` page rendering |
+| [Signifyd](https://github.com/dinkuskit/signifyd) | Sandboxed plugin (`@dinkuskit/signifyd`, early preview) | Order screening and webhook verification | Checkout totals, payment capture, or order fulfillment |
+| [Host](https://github.com/dinkuskit/host) | Store Worker library (`@dinkuskit/host`) | Signed requests, checkout coordination, webhooks and reconciliation inside the store Worker | Storefront design, catalog or payment processing |
+| [Template Store](https://github.com/dinkuskit/template-store) | Starter site (`starter/`) | Neutral Astro storefront starter and Cloudflare Workers deploy flow (`pnpm run deploy`) wired to `@dinkuskit/host` | Duplicate product, price or stock authorities, or `@dinkuskit/host` runtime maintenance |
 | [Store Scaffolder](https://github.com/dinkuskit/create) | CLI scaffolder (`@dinkuskit/create`) | `npm create @dinkuskit@latest` pinned, zero-patch store scaffolding and local encryption key setup | Runtime store logic or plugin behavior |
+| [Pi](https://github.com/dinkuskit/pi) | Sandboxed Registry plugin (`dinkus-pi`) + companion Worker (`@dinkuskit/pi-worker`) | Prompting a connected model and reviewing suggested edits | Direct page publishing, model hosting, or store checkout |
+| [Workspace](https://github.com/dinkuskit/workspace) | Project library (`@dinkuskit/workspace`, EmDash plugin unreleased) | Organizing links to resources by project under existing permissions | Linked records or access to the source resources |
+| [Canvas](https://github.com/dinkuskit/canvas) | Embeddable npm library (`@dinkuskit/canvas`, EmDash plugin unreleased) | Visual headline edits on a preview, draft comparison, and saving EmDash drafts on a trusted host | Publishing live pages, storefront hosting, or assistant execution |
+| [OpenClaw](https://github.com/dinkuskit/openclaw) | EmDash plugin and bridge (`@dinkuskit/openclaw`) | Pairing an existing agent and reviewing suggestions in EmDash | Gateway hosting or publishing decisions |
+| [DinkusKit Website](https://github.com/dinkuskit/dinkuskit) | Public website and hosted merchant accounts (`dinkuskit.com`) | Public website, documentation, merchant accounts, store identity, consent, and passes for optional hosted services (such as hosted Ship) | Store content, checkout traffic, order data, or shopper sign-in |
+| [DinkusGuide](https://github.com/dinkuskit/dinkus-guide) | Read-only documentation guide and evaluation suite | Source-backed read-only answers over pinned DinkusKit and EmDash documentation | Store administration, CMS writes, or live order operations |
+| [Bundles](https://github.com/dinkuskit/bundles) | Design stub (`@dinkuskit/bundles`, unreleased) | Planned mix-and-match product extension for Commerce | Core Commerce line graph or checkout lifecycle |
+| [Books](https://github.com/dinkuskit/books) | Design stub (`@dinkuskit/books`, unreleased) | Planned bookkeeping, multi-processor reconciliation, and tax-readiness ledger for EmDash sites | Payment processing, checkout, or order management |
 | [EmDash](https://github.com/emdash-cms/emdash) | CMS | Content editing, plugin sandbox, email sender configuration and the human administration framework | DinkusKit's commerce, stock, payment or shipping contracts |
 
 These are existing component responsibility boundaries, not a claim that every

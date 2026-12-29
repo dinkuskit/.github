@@ -63,9 +63,9 @@ Established October 10, 2026 and updated for direct self-hosting. These
 are acceptance criteria. See [implementation status](#current-implementation-status)
 for evidence.
 
-Create the EmDash starter with [`@dinkuskit/create`](https://github.com/dinkuskit/create)
+Create the [EmDash starter](https://github.com/dinkuskit/template-store) with [`@dinkuskit/create`](https://github.com/dinkuskit/create)
 (`npm create @dinkuskit@latest`). Mount the npm plugins in `sandboxed: [...]`.
-[`@dinkuskit/host`](https://github.com/dinkuskit/template-store) coordinates
+[`@dinkuskit/host`](https://github.com/dinkuskit/host) coordinates
 them inside the store’s Worker. Deploy with `pnpm run deploy` to the
 merchant’s Cloudflare Workers Paid account.
 
@@ -119,9 +119,14 @@ per cross-repository decision.
 Check releases and evidence in the owning repositories. Keep implementation
 status there. A merge alone does not establish availability.
 
-- [Commerce](https://github.com/dinkuskit/commerce), [Payments](https://github.com/dinkuskit/payments) and [Ship](https://github.com/dinkuskit/ship)
-- [Inventory](https://github.com/dinkuskit/inventory), [Coupons](https://github.com/dinkuskit/coupons), [Email](https://github.com/dinkuskit/email) and [Courier](https://github.com/dinkuskit/courier)
-- [Accounts and hosted services](https://github.com/dinkuskit/dinkuskit)
+- **Site tools** — [Pi](https://github.com/dinkuskit/pi) is experimental. [OpenClaw](https://github.com/dinkuskit/openclaw) connects an existing agent to EmDash.
+- **Editing and projects** — [Canvas](https://github.com/dinkuskit/canvas) and [Workspace](https://github.com/dinkuskit/workspace) ship as npm libraries. Their separate EmDash plugins are unreleased.
+- **Store setup** — [Create](https://github.com/dinkuskit/create), [Template Store](https://github.com/dinkuskit/template-store) and [Host](https://github.com/dinkuskit/host)
+- **Store baseline** — [Commerce](https://github.com/dinkuskit/commerce), [Payments](https://github.com/dinkuskit/payments) and [Ship](https://github.com/dinkuskit/ship)
+- **Store extensions** — [Inventory](https://github.com/dinkuskit/inventory), [Shopper Accounts](https://github.com/dinkuskit/accounts), [Reviews](https://github.com/dinkuskit/reviews), [Email](https://github.com/dinkuskit/email) and [Courier](https://github.com/dinkuskit/courier)
+- **In development** — [Coupons](https://github.com/dinkuskit/coupons) and [Signifyd](https://github.com/dinkuskit/signifyd) (early preview)
+- **Design proposals** — [Bundles](https://github.com/dinkuskit/bundles) and [Books](https://github.com/dinkuskit/books)
+- **Website and documentation** — [DinkusKit website](https://github.com/dinkuskit/dinkuskit) and [DinkusGuide](https://github.com/dinkuskit/dinkus-guide)
 
 ## Decisions still to make
 
