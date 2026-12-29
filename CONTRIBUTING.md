@@ -1,24 +1,36 @@
 # Contributing to DinkusKit
 
-DinkusKit is mainstream, portable, self-hosted, peer-composable, agent-operable
-commerce built on [EmDash](https://github.com/emdash-cms/emdash). Start with the
+DinkusKit builds open-source tools for sites and stores running on [EmDash](https://github.com/emdash-cms/emdash). Start with the
 [vision](VISION.md), [scope and planning](ROADMAP.md), and the owning
 repository's `AGENTS.md` for architecture, contracts, and code patterns.
 
 ## Where to contribute
 
-File issues and pull requests in the repository that owns the surface:
+Use the project that owns the feature you want to change.
 
 | Repository | Package(s) | Owns |
 | --- | --- | --- |
 | [`dinkuskit/commerce`](https://github.com/dinkuskit/commerce) | `@dinkuskit/commerce` | Products, prices, cart, checkout, orders, receipts, fulfillment status |
 | [`dinkuskit/payments`](https://github.com/dinkuskit/payments) | `@dinkuskit/payments` | Direct self-hosted card payments (merchant-owned Stripe & Authorize.net keys) |
-| [`dinkuskit/ship`](https://github.com/dinkuskit/ship) | `@dinkuskit/ship` | USPS label quotes, purchase, printing, and tracking (plugin + hosted service) |
+| [`dinkuskit/ship`](https://github.com/dinkuskit/ship) | `@dinkuskit/ship` | USPS label quotes, purchase, printing, and tracking (hosted service is sandbox-only) |
 | [`dinkuskit/inventory`](https://github.com/dinkuskit/inventory) | `@dinkuskit/inventory` | Local single-store stock ledger, locations, reservations, and movements |
+| [`dinkuskit/coupons`](https://github.com/dinkuskit/coupons) | `@dinkuskit/coupons` (unreleased) | Discount codes, promotion rules, limits, and redemptions |
+| [`dinkuskit/accounts`](https://github.com/dinkuskit/accounts) | `@dinkuskit/accounts` (`dinkus-accounts`) | Shopper email-code sign-in and saved delivery addresses for Commerce stores |
+| [`dinkuskit/reviews`](https://github.com/dinkuskit/reviews) | `dinkus-reviews` (Registry plugin) | Buyer star ratings, product reviews, and review-request emails |
+| [`dinkuskit/signifyd`](https://github.com/dinkuskit/signifyd) | `@dinkuskit/signifyd` (early preview, alpha) | Signifyd API v3 fraud screening plugin for Commerce stores |
 | [`dinkuskit/email`](https://github.com/dinkuskit/email) | `@dinkuskit/email` | Storefront transactional emails via the store's EmDash email sender |
 | [`dinkuskit/courier`](https://github.com/dinkuskit/courier) | `@dinkuskit/courier` | Scheduled in-store event delivery between sandboxed EmDash plugins |
-| [`dinkuskit/template-store`](https://github.com/dinkuskit/template-store) | `@dinkuskit/host` (`packages/host`) | Neutral starter storefront, Cloudflare Workers deploy flow, and store Worker host glue |
+| [`dinkuskit/host`](https://github.com/dinkuskit/host) | `@dinkuskit/host` | Store Worker runtime connecting Commerce, Payments, Ship, and Courier |
+| [`dinkuskit/template-store`](https://github.com/dinkuskit/template-store) | — (`starter/`) | Neutral Astro starter storefront and Cloudflare Workers deploy flow (`pnpm run deploy`) |
 | [`dinkuskit/create`](https://github.com/dinkuskit/create) | `@dinkuskit/create` | `npm create @dinkuskit@latest` store scaffolder |
+| [`dinkuskit/pi`](https://github.com/dinkuskit/pi) | `@dinkuskit/pi` (`dinkus-pi`), `@dinkuskit/pi-worker` | Experimental assistant, proposal review and companion Cloudflare Worker |
+| [`dinkuskit/workspace`](https://github.com/dinkuskit/workspace) | `@dinkuskit/workspace` (library, EmDash plugin unreleased) | Project organization and links to site resources |
+| [`dinkuskit/canvas`](https://github.com/dinkuskit/canvas) | `@dinkuskit/canvas` (library, EmDash plugin unreleased) | Embeddable visual headline editor, draft comparison, and EmDash draft saving |
+| [`dinkuskit/openclaw`](https://github.com/dinkuskit/openclaw) | `@dinkuskit/openclaw` (`dinkus-openclaw`) | OpenClaw agent and gateway bridge for EmDash admin |
+| [`dinkuskit/dinkuskit`](https://github.com/dinkuskit/dinkuskit) | — (`dinkuskit.com`) | Public website, documentation, and merchant accounts for optional hosted services |
+| [`dinkuskit/dinkus-guide`](https://github.com/dinkuskit/dinkus-guide) | — | Read-only, source-backed documentation guide and evaluation corpus |
+| [`dinkuskit/bundles`](https://github.com/dinkuskit/bundles) | `@dinkuskit/bundles` (design stub) | Planned mix-and-match product extension for Commerce |
+| [`dinkuskit/books`](https://github.com/dinkuskit/books) | `@dinkuskit/books` (design stub) | Planned bookkeeping, reconciliation, and tax-readiness direction |
 | [`dinkuskit/.github`](https://github.com/dinkuskit/.github) | — | Org-wide direction, shared CI workflows, cross-repo decisions with no single owner |
 
 Keep cross-repository decisions in one primary issue and link affected repos
