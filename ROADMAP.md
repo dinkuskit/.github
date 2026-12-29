@@ -119,7 +119,8 @@ per cross-repository decision.
 ## Current implementation status
 
 Check releases and evidence in the owning repositories. Keep implementation
-status there. A merge alone does not establish availability.
+status there. A merge alone does not establish availability. See [which store tools work
+together](COMPATIBILITY.md) for requirements, fallbacks and test results.
 
 - **Site tools** — [Pi](https://github.com/dinkuskit/pi) is experimental. [OpenClaw](https://github.com/dinkuskit/openclaw) connects an existing agent to EmDash.
 - **Editing and projects** — [Canvas](https://github.com/dinkuskit/canvas) and [Workspace](https://github.com/dinkuskit/workspace) ship as npm libraries. Their separate EmDash plugins are unreleased.

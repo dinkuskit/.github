@@ -11,6 +11,7 @@
   <a href="https://dinkuskit.com/docs">Docs</a> &middot;
   <a href="https://github.com/dinkuskit/.github/blob/main/VISION.md">Vision</a> &middot;
   <a href="https://github.com/dinkuskit/.github/blob/main/ROADMAP.md">Scope &amp; Planning</a> &middot;
+  <a href="https://github.com/dinkuskit/.github/blob/main/COMPATIBILITY.md">Compatibility</a> &middot;
   <a href="https://github.com/dinkuskit/.github/blob/main/CONTRIBUTING.md">Contributing</a>
 </p>
 
