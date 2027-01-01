@@ -1,0 +1,18 @@
+# Managed by dinkuskit/.github canonical release template.
+# Repository: {{REPOSITORY}} (tier: {{TIER}}, toolkit: {{TOOLKIT_SHA}})
+# Do not copy release scripts locally; update via reviewed toolkit pin bumps.
+name: Release
+
+on:
+  push:
+    tags: {{TAG_GLOB}}
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+{{JOBS}}

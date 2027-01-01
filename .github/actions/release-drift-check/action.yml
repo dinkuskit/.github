@@ -1,0 +1,36 @@
+name: Release template and script drift check
+description: >-
+  Verifies that a repository's .github/workflows/release.yml matches the
+  canonical dinkuskit/.github template at the pinned toolkit SHA and that no
+  legacy local release script copies exist.
+
+inputs:
+  repository:
+    description: Target repository in owner/repo form (defaults to github.repository).
+    required: false
+    default: ""
+  toolkit-sha:
+    description: Full 40-character commit SHA of dinkuskit/.github pinned by the repository.
+    required: true
+  working-directory:
+    description: Checked-out repository root to inspect.
+    required: false
+    default: "."
+
+runs:
+  using: composite
+  steps:
+    - name: Check canonical release workflow and banned local script copies
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        TARGET_REPO: ${{ inputs.repository || github.repository }}
+        TOOLKIT_SHA: ${{ inputs.toolkit-sha }}
+        WORKDIR: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        node "$ACTION_PATH/../../../scripts/release/check-release-drift.mjs" \
+          --check \
+          --repo "$TARGET_REPO" \
+          --toolkit-sha "$TOOLKIT_SHA" \
+          --root-dir "$WORKDIR"

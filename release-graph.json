@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "defaultPublisherDid": "did:plc:ekk4pjmkh3k3ql2kfoex3qt4",
+  "defaultEmDashServiceUrl": "https://releases.emdashcms.com",
+  "defaultNodeVersionFile": ".nvmrc",
+  "artifactRetentionDays": 14,
+  "repositories": {
+    "dinkuskit/commerce": {
+      "tier": "tier1",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/commerce",
+      "buildScript": "build",
+      "channels": ["emdash", "npm"],
+      "emdash": {
+        "stableSlug": "dinkus-commerce",
+        "betaSlug": "dinkus-commerce-beta",
+        "stableName": "DinkusKit Commerce",
+        "betaName": "DinkusKit Commerce (Beta)",
+        "acceptedSignerWorkflow": "emdash-release.yml",
+        "restoreMcpFromManifest": true,
+        "reserveBudgetBytes": 122880
+      },
+      "dependsOn": []
+    },
+    "dinkuskit/payments": {
+      "tier": "tier1",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/payments",
+      "buildScript": "build",
+      "channels": ["emdash", "npm"],
+      "emdash": {
+        "stableSlug": "dinkus-payments",
+        "betaSlug": "dinkus-payments-beta",
+        "stableName": "DinkusKit Payments",
+        "betaName": "DinkusKit Payments (Beta)",
+        "acceptedSignerWorkflow": "emdash-release.yml",
+        "restoreMcpFromManifest": true,
+        "reserveBudgetBytes": 122880
+      },
+      "dependsOn": ["dinkuskit/commerce"]
+    },
+    "dinkuskit/inventory": {
+      "tier": "tier1",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/inventory",
+      "buildScript": "build",
+      "channels": ["emdash", "npm"],
+      "emdash": {
+        "stableSlug": "dinkus-inventory",
+        "betaSlug": "dinkus-inventory-beta",
+        "stableName": "DinkusKit Inventory",
+        "betaName": "DinkusKit Inventory (Beta)",
+        "acceptedSignerWorkflow": "emdash-release.yml",
+        "restoreMcpFromManifest": true
+      },
+      "dependsOn": ["dinkuskit/commerce"]
+    },
+    "dinkuskit/ship": {
+      "tier": "tier1",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/ship",
+      "buildScript": "build",
+      "channels": ["emdash", "npm"],
+      "emdash": {
+        "stableSlug": "dinkus-ship",
+        "betaSlug": "dinkus-ship-beta",
+        "stableName": "DinkusKit Ship",
+        "betaName": "DinkusKit Ship (Beta)",
+        "acceptedSignerWorkflow": "emdash-release.yml",
+        "restoreMcpFromManifest": true
+      },
+      "dependsOn": ["dinkuskit/commerce"]
+    },
+    "dinkuskit/email": {
+      "tier": "tier2",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/email",
+      "buildScript": "build",
+      "channels": ["emdash", "npm"],
+      "emdash": {
+        "stableSlug": "dinkus-email",
+        "stableName": "DinkusKit Store Emails",
+        "acceptedSignerWorkflow": "release.yml",
+        "restoreMcpFromManifest": false
+      },
+      "dependsOn": ["dinkuskit/commerce"]
+    },
+    "dinkuskit/accounts": {
+      "tier": "tier2",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/accounts",
+      "buildScript": "build",
+      "channels": ["emdash", "npm"],
+      "emdash": {
+        "stableSlug": "dinkus-accounts",
+        "stableName": "DinkusKit Accounts",
+        "acceptedSignerWorkflow": "release.yml",
+        "restoreMcpFromManifest": false
+      },
+      "dependsOn": ["dinkuskit/commerce"]
+    },
+    "dinkuskit/reviews": {
+      "tier": "tier2",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/reviews",
+      "buildScript": "build",
+      "channels": ["emdash", "npm"],
+      "emdash": {
+        "stableSlug": "dinkus-reviews",
+        "stableName": "DinkusKit Reviews",
+        "acceptedSignerWorkflow": "release.yml",
+        "restoreMcpFromManifest": false
+      },
+      "dependsOn": ["dinkuskit/commerce"]
+    },
+    "dinkuskit/coupons": {
+      "tier": "tier2",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/coupons",
+      "buildScript": "build",
+      "channels": ["emdash", "npm"],
+      "emdash": {
+        "stableSlug": "dinkus-coupons",
+        "stableName": "DinkusKit Coupons",
+        "acceptedSignerWorkflow": "release.yml",
+        "restoreMcpFromManifest": false
+      },
+      "dependsOn": ["dinkuskit/commerce"]
+    },
+    "dinkuskit/tax": {
+      "tier": "tier2",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/tax",
+      "buildScript": "build",
+      "channels": ["emdash", "npm"],
+      "emdash": {
+        "stableSlug": "dinkus-tax",
+        "stableName": "DinkusKit Tax",
+        "acceptedSignerWorkflow": "release.yml",
+        "restoreMcpFromManifest": false
+      },
+      "dependsOn": ["dinkuskit/commerce"]
+    },
+    "dinkuskit/courier": {
+      "tier": "tier2",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/courier",
+      "buildScript": "build",
+      "channels": ["npm"],
+      "dependsOn": []
+    },
+    "dinkuskit/host": {
+      "tier": "tier2",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/host",
+      "buildScript": "build",
+      "channels": ["npm"],
+      "dependsOn": [
+        "dinkuskit/commerce",
+        "dinkuskit/payments",
+        "dinkuskit/ship",
+        "dinkuskit/courier"
+      ]
+    },
+    "dinkuskit/canvas": {
+      "tier": "tier2",
+      "packageDirectory": ".",
+      "pluginDirectory": "plugin",
+      "npmPackage": "@dinkuskit/canvas",
+      "buildScript": "build",
+      "channels": ["emdash", "npm"],
+      "emdash": {
+        "stableSlug": "dinkus-canvas",
+        "stableName": "DinkusKit Canvas",
+        "acceptedSignerWorkflow": "release.yml",
+        "restoreMcpFromManifest": false
+      },
+      "dependsOn": []
+    },
+    "dinkuskit/template-store": {
+      "tier": "starter",
+      "packageDirectory": "starter",
+      "private": true,
+      "channels": [],
+      "dependsOn": [
+        "dinkuskit/commerce",
+        "dinkuskit/payments",
+        "dinkuskit/inventory",
+        "dinkuskit/ship",
+        "dinkuskit/email",
+        "dinkuskit/accounts",
+        "dinkuskit/reviews",
+        "dinkuskit/coupons",
+        "dinkuskit/courier",
+        "dinkuskit/host"
+      ]
+    },
+    "dinkuskit/create": {
+      "tier": "tier2",
+      "packageDirectory": ".",
+      "npmPackage": "@dinkuskit/create",
+      "buildScript": "build",
+      "channels": ["npm"],
+      "dependsOn": ["dinkuskit/template-store"]
+    }
+  }
+}
