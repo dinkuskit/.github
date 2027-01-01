@@ -84,6 +84,23 @@ human-written code:
 - **Stay focused:** Keep one concern per PR and separate what is proposed,
   implemented, tested, and released.
 
+## UI surface boundaries
+
+Each UI surface uses one stack. CI checks in the owning repositories enforce
+these rules.
+
+- **Public storefront** (`template-store` `starter/src/`, shopper-facing
+  pages): Astro HTML/CSS with lightweight vanilla JS only. No React, React DOM,
+  or `@cloudflare/kumo`; React stays inside EmDash Admin.
+- **Sandboxed Registry plugins** (the `backend.js` Registry bundle and its
+  sandbox entry source): Block Kit JSON only. CI fails if `react`,
+  `react-dom`, `react/jsx-runtime`, or `@cloudflare/kumo` enters the sandbox
+  source graph or the built `backend.js`.
+- **Trusted native admin extensions and standalone merchant apps** (explicit
+  `./admin-ui` or native `admin.entry` exports, and standalone apps such as the
+  full Canvas board): React 19 with `@cloudflare/kumo`, so they match EmDash
+  Admin.
+
 ## Registry plugin release reserves
 
 Keep room for an urgent merchant fix so it can ship without rewriting
