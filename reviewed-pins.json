@@ -20,6 +20,16 @@
       "repository": "actions/download-artifact",
       "sha": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
       "review": "https://github.com/actions/download-artifact/releases/tag/v8.0.2"
+    },
+    {
+      "repository": "actions/attest-build-provenance",
+      "sha": "977bb373ede98d70efdf65b84cb5f73e068dcc2a",
+      "review": "https://github.com/dinkuskit/coupons/blob/e09523d3dc08e9cdd5a0467c3d1cb253b3cd6a6e/.github/workflows/release.yml"
+    },
+    {
+      "repository": "emdash-cms/emdash",
+      "sha": "45b542c016d35c7a88a590dce8e600e2384c13a9",
+      "review": "https://github.com/dinkuskit/coupons/blob/e09523d3dc08e9cdd5a0467c3d1cb253b3cd6a6e/.github/workflows/release.yml"
     }
   ]
 }

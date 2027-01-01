@@ -1,0 +1,232 @@
+name: Attest and publish EmDash release
+description: >-
+  Privileged EmDash Registry publish composite action designed to run on a clean
+  runner without repository checkout or lifecycle scripts. Verifies downloaded
+  artifact bytes against trusted pack job outputs BEFORE minting Sigstore build
+  provenance, runs a 5-state channel probe, submits via the pinned EmDash
+  release-action, and independently verifies the publisher PDS record.
+
+inputs:
+  artifact-name:
+    description: Workflow artifact name produced by the read-only pack job.
+    required: true
+  bundle-name:
+    description: Exact tarball filename emitted by the pack job.
+    required: true
+  expected-bundle-sha256:
+    description: Trusted lowercase hex SHA-256 digest emitted by needs.pack.outputs.
+    required: true
+  expected-bundle-size:
+    description: Trusted exact byte length emitted by needs.pack.outputs.
+    required: true
+  expected-bundle-checksum:
+    description: Trusted multihash base32 checksum emitted by needs.pack.outputs.
+    required: true
+  expected-media-manifest-sha256:
+    description: Trusted SHA-256 digest covering staged emdash-plugin.jsonc and listing media.
+    required: true
+  publisher-did:
+    description: Publisher DID owning the EmDash plugin.
+    required: true
+  selector:
+    description: Release selector (<slug>@<version>).
+    required: true
+  service-url:
+    description: EmDash delegated release service origin.
+    required: false
+    default: "https://releases.emdashcms.com"
+  registry-status-url:
+    description: Optional EmDash Registry release/approval status endpoint URL.
+    required: false
+    default: ""
+  wait-for-approval:
+    description: Continue polling while owner approval is pending.
+    required: false
+    default: "true"
+  timeout-minutes:
+    description: Maximum minutes to wait for release-action approval/publication.
+    required: false
+    default: "30"
+  verify-attempts:
+    description: Maximum PDS verification polling attempts after submission.
+    required: false
+    default: "20"
+  verify-delay-ms:
+    description: Milliseconds between PDS verification polling attempts.
+    required: false
+    default: "15000"
+
+outputs:
+  state:
+    description: Final 5-state channel state (matching | pending_approval | absent | mismatched | unknown).
+    value: ${{ steps.final.outputs.state }}
+  status:
+    description: Outcome summary (published | already-published | pending-approval).
+    value: ${{ steps.final.outputs.status }}
+  approval-url:
+    description: Approval URL when release awaits owner review.
+    value: ${{ steps.publish-action.outputs.approval-url || steps.preflight.outputs.approval-url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Require public GitHub repository for EmDash provenance
+      shell: bash
+      env:
+        REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+      run: |
+        set -euo pipefail
+        if [ "$REPO_VISIBILITY" != "public" ]; then
+          echo "::error title=Public repository required::EmDash releases require a public repository for verifiable build provenance."
+          exit 1
+        fi
+
+    - name: Download staged EmDash artifact (clean runner, no repo checkout)
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: .emdash-release
+
+    - name: Verify downloaded artifact bytes against trusted pack outputs BEFORE attestation
+      id: custody
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        BUNDLE_NAME: ${{ inputs.bundle-name }}
+        EXPECTED_SHA256: ${{ inputs.expected-bundle-sha256 }}
+        EXPECTED_SIZE: ${{ inputs.expected-bundle-size }}
+        EXPECTED_CHECKSUM: ${{ inputs.expected-bundle-checksum }}
+        EXPECTED_MEDIA_SHA256: ${{ inputs.expected-media-manifest-sha256 }}
+        PUBLISHER_DID: ${{ inputs.publisher-did }}
+        SELECTOR: ${{ inputs.selector }}
+      run: |
+        set -euo pipefail
+        SLUG="${SELECTOR%@*}"
+        VERSION="${SELECTOR##*@}"
+        node "$ACTION_PATH/../../../scripts/release/manifest.mjs" \
+          --verify-pack-outputs \
+          --artifact-dir ".emdash-release" \
+          --bundle-name "$BUNDLE_NAME" \
+          --expected-sha256 "$EXPECTED_SHA256" \
+          --expected-size "$EXPECTED_SIZE" \
+          --expected-checksum "$EXPECTED_CHECKSUM" \
+          --expected-media-manifest-sha256 "$EXPECTED_MEDIA_SHA256" \
+          --expected-slug "$SLUG" \
+          --expected-version "$VERSION" \
+          --expected-publisher-did "$PUBLISHER_DID" \
+          --github-output "$GITHUB_OUTPUT"
+
+    - name: Run 5-state preflight channel probe (PDS + Registry status)
+      id: preflight
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        PUBLISHER_DID: ${{ inputs.publisher-did }}
+        SELECTOR: ${{ inputs.selector }}
+        BUNDLE_NAME: ${{ inputs.bundle-name }}
+        REGISTRY_STATUS_URL: ${{ inputs.registry-status-url }}
+      run: |
+        set -euo pipefail
+        ARGS=(
+          "--channel" "emdash"
+          "--publisher-did" "$PUBLISHER_DID"
+          "--selector" "$SELECTOR"
+          "--bundle-file" ".emdash-release/${BUNDLE_NAME}"
+          "--media-manifest" ".emdash-release/emdash-plugin.jsonc"
+          "--github-output" "$GITHUB_OUTPUT"
+        )
+        if [ -n "$REGISTRY_STATUS_URL" ]; then
+          ARGS+=("--registry-status-url" "$REGISTRY_STATUS_URL")
+        fi
+        node "$ACTION_PATH/../../../scripts/release/channel-probe.mjs" "${ARGS[@]}"
+
+    - name: Mint Sigstore build provenance attestation over verified bundle bytes
+      id: attest
+      if: steps.preflight.outputs.action == 'publish'
+      uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+      with:
+        subject-path: .emdash-release/${{ inputs.bundle-name }}
+
+    - name: Submit verified prebuilt bundle to EmDash Registry
+      id: publish-action
+      if: steps.preflight.outputs.action == 'publish'
+      continue-on-error: true
+      uses: emdash-cms/emdash/apps/release-action@45b542c016d35c7a88a590dce8e600e2384c13a9
+      with:
+        service-url: ${{ inputs.service-url }}
+        publisher-did: ${{ inputs.publisher-did }}
+        bundle-file: .emdash-release/${{ inputs.bundle-name }}
+        plugin-directory: .emdash-release
+        provenance-file: ${{ steps.attest.outputs.bundle-path }}
+        timeout-minutes: ${{ inputs.timeout-minutes }}
+        wait-for-approval: ${{ inputs.wait-for-approval }}
+
+    - name: Independently verify PDS record and classify final channel state
+      id: final
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        PREFLIGHT_STATE: ${{ steps.preflight.outputs.state }}
+        PREFLIGHT_ACTION: ${{ steps.preflight.outputs.action }}
+        ACTION_STATE: ${{ steps.publish-action.outputs.state }}
+        ACTION_REASON_CODE: ${{ steps.publish-action.outputs.reason-code }}
+        PUBLISHER_DID: ${{ inputs.publisher-did }}
+        SELECTOR: ${{ inputs.selector }}
+        BUNDLE_NAME: ${{ inputs.bundle-name }}
+        REGISTRY_STATUS_URL: ${{ inputs.registry-status-url }}
+        VERIFY_ATTEMPTS: ${{ inputs.verify-attempts }}
+        VERIFY_DELAY_MS: ${{ inputs.verify-delay-ms }}
+      run: |
+        set -euo pipefail
+        if [ "$PREFLIGHT_ACTION" = "noop" ]; then
+          echo "state=matching" >> "$GITHUB_OUTPUT"
+          echo "status=already-published" >> "$GITHUB_OUTPUT"
+          echo "EmDash release ${SELECTOR} already matches publisher PDS; idempotent no-op."
+          exit 0
+        fi
+        if [ "$PREFLIGHT_ACTION" = "wait_resumable" ] || [ "$ACTION_STATE" = "awaiting_approval" ]; then
+          echo "state=pending_approval" >> "$GITHUB_OUTPUT"
+          echo "status=pending-approval" >> "$GITHUB_OUTPUT"
+          echo "EmDash release ${SELECTOR} is awaiting owner approval; exiting resumable without resubmitting."
+          exit 0
+        fi
+        if node "$ACTION_PATH/../../../scripts/release/verify-registry-release.mjs" \
+          "$PUBLISHER_DID" "$SELECTOR" ".emdash-release/${BUNDLE_NAME}" \
+          --media-manifest ".emdash-release/emdash-plugin.jsonc" \
+          --attempts "$VERIFY_ATTEMPTS" \
+          --delay-ms "$VERIFY_DELAY_MS"; then
+          echo "state=matching" >> "$GITHUB_OUTPUT"
+          echo "status=published" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        # PDS record not yet present: re-probe with Registry status + action reason code so
+        # RELEASE_CONFLICT awaiting approval maps cleanly to pending_approval instead of resubmitting.
+        PROBE_OUT="$(mktemp)"
+        trap 'rm -f "$PROBE_OUT"' EXIT
+        PROBE_ARGS=(
+          "--channel" "emdash"
+          "--publisher-did" "$PUBLISHER_DID"
+          "--selector" "$SELECTOR"
+          "--bundle-file" ".emdash-release/${BUNDLE_NAME}"
+          "--media-manifest" ".emdash-release/emdash-plugin.jsonc"
+          "--action-state" "$ACTION_STATE"
+          "--action-reason-code" "$ACTION_REASON_CODE"
+          "--github-output" "$PROBE_OUT"
+        )
+        if [ -n "$REGISTRY_STATUS_URL" ]; then
+          PROBE_ARGS+=("--registry-status-url" "$REGISTRY_STATUS_URL")
+        fi
+        node "$ACTION_PATH/../../../scripts/release/channel-probe.mjs" "${PROBE_ARGS[@]}"
+        PROBE_STATE="$(grep '^state=' "$PROBE_OUT" | tail -n 1 | cut -d= -f2-)"
+        if [ "$PROBE_STATE" = "matching" ]; then
+          echo "state=matching" >> "$GITHUB_OUTPUT"
+          echo "status=published" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        if [ "$PROBE_STATE" = "pending_approval" ]; then
+          echo "state=pending_approval" >> "$GITHUB_OUTPUT"
+          echo "status=pending-approval" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        echo "::error title=EmDash publication unverified::Release ${SELECTOR} did not reach matching or pending_approval state after submission (probe state=${PROBE_STATE})."
+        exit 1

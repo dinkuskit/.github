@@ -1,0 +1,164 @@
+name: Pack EmDash release bundle
+description: >-
+  Read-only EmDash release packing composite action. Builds an isolated release
+  bundle, validates optional listing media, computes SHA-256 and multihash
+  custody digests, and uploads the staged archive as a workflow artifact.
+
+inputs:
+  working-directory:
+    description: Package or plugin directory relative to repository root (for example '.' or 'plugin').
+    required: false
+    default: "."
+  slug:
+    description: Stable EmDash plugin slug.
+    required: true
+  beta-slug:
+    description: Optional beta EmDash plugin slug (defaults to <slug>-beta when beta is enabled).
+    required: false
+    default: ""
+  plugin-name:
+    description: Stable EmDash display name.
+    required: false
+    default: ""
+  beta-name:
+    description: Optional beta EmDash display name.
+    required: false
+    default: ""
+  version:
+    description: Canonical release SemVer (X.Y.Z or X.Y.Z-beta.N).
+    required: true
+  allow-beta:
+    description: Set to 'true' to allow beta prerelease versions (X.Y.Z-beta.N).
+    required: false
+    default: "false"
+  restore-mcp-from-manifest:
+    description: Set to 'true' to restore build-time MCP tool metadata from dist/manifest.json.
+    required: false
+    default: "false"
+  reserve-budget-bytes:
+    description: Optional maximum decompressed dist/plugin.mjs byte reserve budget.
+    required: false
+    default: ""
+  out-dir:
+    description: Relative output directory inside working-directory for staged artifacts.
+    required: false
+    default: ".emdash-release"
+  artifact-retention-days:
+    description: Workflow artifact retention window in days (must exceed worst-case approval wait).
+    required: false
+    default: "14"
+
+outputs:
+  artifact-name:
+    description: Uploaded workflow artifact name containing the staged bundle and manifest.
+    value: ${{ steps.prepare.outputs.artifact-name }}
+  bundle-name:
+    description: Staged tarball filename inside the uploaded artifact.
+    value: ${{ steps.prepare.outputs.bundle-name }}
+  bundle-file:
+    description: Full path to the staged tarball in the pack runner.
+    value: ${{ steps.prepare.outputs.bundle-file }}
+  bundle-sha256:
+    description: Lowercase hex SHA-256 digest of the packed tarball (trusted custody output).
+    value: ${{ steps.prepare.outputs.bundle-sha256 }}
+  bundle-size:
+    description: Exact byte size of the packed tarball (trusted custody output).
+    value: ${{ steps.prepare.outputs.bundle-size }}
+  bundle-checksum:
+    description: Multihash base32 checksum of the packed tarball.
+    value: ${{ steps.prepare.outputs.bundle-checksum }}
+  media-manifest-sha256:
+    description: Canonical SHA-256 digest covering staged emdash-plugin.jsonc and all declared listing media.
+    value: ${{ steps.media.outputs.media-manifest-sha256 }}
+  publisher-did:
+    description: Publisher DID read from emdash-plugin.jsonc.
+    value: ${{ steps.prepare.outputs.publisher-did }}
+  selector:
+    description: Release selector (<slug>@<version>).
+    value: ${{ steps.prepare.outputs.selector }}
+  pack-run-id:
+    description: Originating GitHub Actions run ID for custody traceability.
+    value: ${{ github.run_id }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare isolated EmDash release bundle
+      id: prepare
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        WORKDIR: ${{ inputs.working-directory }}
+        SLUG: ${{ inputs.slug }}
+        BETA_SLUG: ${{ inputs.beta-slug }}
+        PLUGIN_NAME: ${{ inputs.plugin-name }}
+        BETA_NAME: ${{ inputs.beta-name }}
+        VERSION: ${{ inputs.version }}
+        ALLOW_BETA: ${{ inputs.allow-beta }}
+        RESTORE_MCP: ${{ inputs.restore-mcp-from-manifest }}
+        RESERVE_BUDGET: ${{ inputs.reserve-budget-bytes }}
+        OUT_DIR: ${{ inputs.out-dir }}
+      run: |
+        set -euo pipefail
+        ARGS=(
+          "--root-dir" "$WORKDIR"
+          "--out-dir" "$OUT_DIR"
+          "--version" "$VERSION"
+          "--github-output" "$GITHUB_OUTPUT"
+        )
+        if [ -n "$BETA_SLUG" ]; then
+          ARGS+=("--beta-slug" "$BETA_SLUG")
+        fi
+        if [[ "$VERSION" != *"-beta."* ]] && [ -n "$SLUG" ]; then
+          ARGS+=("--slug" "$SLUG")
+        fi
+        if [ -n "$PLUGIN_NAME" ] && [[ "$VERSION" != *"-beta."* ]]; then
+          ARGS+=("--name" "$PLUGIN_NAME")
+        fi
+        if [ -n "$BETA_NAME" ]; then
+          ARGS+=("--beta-name" "$BETA_NAME")
+        fi
+        if [ "$ALLOW_BETA" = "true" ]; then
+          ARGS+=("--allow-beta")
+        fi
+        if [ "$RESTORE_MCP" = "true" ]; then
+          ARGS+=("--restore-mcp-from-manifest")
+        fi
+        if [ -n "$RESERVE_BUDGET" ]; then
+          ARGS+=("--reserve-budget-bytes" "$RESERVE_BUDGET")
+        fi
+        node "$ACTION_PATH/../../../scripts/release/prepare-emdash-release.mjs" "${ARGS[@]}"
+        ARTIFACT_NAME="emdash-release-${SLUG}-${VERSION}"
+        echo "artifact-name=${ARTIFACT_NAME}" >> "$GITHUB_OUTPUT"
+
+    - name: Validate and stage optional listing media
+      id: media
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        WORKDIR: ${{ inputs.working-directory }}
+        OUT_DIR: ${{ inputs.out-dir }}
+        EXPECTED_SLUG: ${{ steps.prepare.outputs.package-slug }}
+        ALLOW_BETA: ${{ inputs.allow-beta }}
+        TAG_REF: ${{ github.ref }}
+      run: |
+        set -euo pipefail
+        ARGS=(
+          "--root-dir" "$WORKDIR"
+          "--manifest-file" "${OUT_DIR}/emdash-plugin.jsonc"
+          "--slug" "$EXPECTED_SLUG"
+          "--ref" "$TAG_REF"
+          "--github-output" "$GITHUB_OUTPUT"
+        )
+        if [ "$ALLOW_BETA" = "true" ]; then
+          ARGS+=("--allow-beta")
+        fi
+        node "$ACTION_PATH/../../../scripts/release/registry-release-media.mjs" "${ARGS[@]}"
+
+    - name: Upload staged EmDash release artifact
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v7.0.0
+      with:
+        name: ${{ steps.prepare.outputs.artifact-name }}
+        path: ${{ inputs.working-directory }}/${{ inputs.out-dir }}
+        retention-days: ${{ inputs.artifact-retention-days }}
+        if-no-files-found: error

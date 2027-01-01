@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import {
+  BANNED_LOCAL_SCRIPTS,
+  checkReleaseDrift,
+  loadReleaseGraph,
+  renderCanonicalReleaseWorkflow,
+} from "../../scripts/release/check-release-drift.mjs";
+
+const TOOLKIT_SHA = "1b1e99ef7b68b84ad34db8780ce6c7a9e0b22eb1";
+
+test("release-graph.json declares all core Tier 1, Tier 2, canvas plugin subdir, and starter entries", async () => {
+  const graph = await loadReleaseGraph();
+  for (const repo of [
+    "dinkuskit/commerce",
+    "dinkuskit/payments",
+    "dinkuskit/inventory",
+    "dinkuskit/ship",
+    "dinkuskit/coupons",
+    "dinkuskit/canvas",
+    "dinkuskit/host",
+    "dinkuskit/create",
+    "dinkuskit/template-store",
+  ]) {
+    assert.ok(graph.repositories[repo], `missing ${repo} in release-graph.json`);
+  }
+  assert.equal(graph.repositories["dinkuskit/canvas"].pluginDirectory, "plugin");
+});
+
+test("canonical template enforces read-only pack, clean-runner publish, canvas plugin dir, and npm-only repos", async () => {
+  const commerceYml = await renderCanonicalReleaseWorkflow({
+    repository: "dinkuskit/commerce",
+    toolkitSha: TOOLKIT_SHA,
+  });
+  assert.match(commerceYml, /pack-emdash:/);
+  assert.match(commerceYml, /publish-emdash:/);
+  assert.match(commerceYml, /publish-npm:/);
+  assert.match(commerceYml, /reserve-budget-bytes: "122880"/);
+  // publish-emdash MUST NOT check out the repository (clean runner D5 invariant)
+  const publishEmDashSection = commerceYml.split("  publish-emdash:")[1].split("  publish-npm:")[0];
+  assert.doesNotMatch(publishEmDashSection, /actions\/checkout/);
+  assert.match(publishEmDashSection, /expected-bundle-sha256:/);
+
+  // Canvas uses `plugin` working-directory for EmDash packing while keeping root npm publish
+  const canvasYml = await renderCanonicalReleaseWorkflow({
+    repository: "dinkuskit/canvas",
+    toolkitSha: TOOLKIT_SHA,
+  });
+  assert.match(canvasYml, /working-directory: plugin/);
+  assert.match(canvasYml, /cache-dependency-path: plugin\/package-lock\.json/);
+
+  // npm-only repo (host) has no EmDash pack/publish jobs
+  const hostYml = await renderCanonicalReleaseWorkflow({
+    repository: "dinkuskit/host",
+    toolkitSha: TOOLKIT_SHA,
+  });
+  assert.doesNotMatch(hostYml, /pack-emdash:/);
+  assert.match(hostYml, /release-tag:/);
+  assert.match(hostYml, /publish-npm:/);
+});
+
+test("checkReleaseDrift passes on clean canonical repo and fails closed on drift, unpinned refs, or banned scripts", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "drift-repo-"));
+  try {
+    await mkdir(join(repoDir, ".github/workflows"), { recursive: true });
+    const canonical = await renderCanonicalReleaseWorkflow({
+      repository: "dinkuskit/coupons",
+      toolkitSha: TOOLKIT_SHA,
+    });
+    await writeFile(join(repoDir, ".github/workflows/release.yml"), canonical, "utf8");
+
+    // 1. Clean repo passes
+    const clean = await checkReleaseDrift({
+      repository: "dinkuskit/coupons",
+      toolkitSha: TOOLKIT_SHA,
+      repoRoot: repoDir,
+    });
+    assert.equal(clean.ok, true);
+    assert.deepEqual(clean.findings, []);
+
+    // 2. Local banned script copy fails closed
+    await mkdir(join(repoDir, ".github/scripts"), { recursive: true });
+    await writeFile(join(repoDir, BANNED_LOCAL_SCRIPTS[0]), "// legacy copy\n", "utf8");
+    const withCopy = await checkReleaseDrift({
+      repository: "dinkuskit/coupons",
+      toolkitSha: TOOLKIT_SHA,
+      repoRoot: repoDir,
+    });
+    assert.equal(withCopy.ok, false);
+    assert.ok(withCopy.findings.some((f) => f.code === "LOCAL_SCRIPT_COPY"));
+    await rm(join(repoDir, BANNED_LOCAL_SCRIPTS[0]));
+
+    // 3. Template drift + unpinned @main ref fails closed
+    await writeFile(
+      join(repoDir, ".github/workflows/release.yml"),
+      canonical.replaceAll(TOOLKIT_SHA, "main"),
+      "utf8",
+    );
+    const drifted = await checkReleaseDrift({
+      repository: "dinkuskit/coupons",
+      toolkitSha: TOOLKIT_SHA,
+      repoRoot: repoDir,
+    });
+    assert.equal(drifted.ok, false);
+    assert.ok(drifted.findings.some((f) => f.code === "TEMPLATE_DRIFT"));
+    assert.ok(drifted.findings.some((f) => f.code === "UNPINNED_TOOLKIT_REF"));
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("rendered canonical workflows pass actionlint syntax validation when actionlint is available", async (t) => {
+  let actionlintBin = null;
+  try {
+    actionlintBin = execFileSync("which", ["actionlint"], { encoding: "utf8" }).trim();
+  } catch {
+    t.skip("actionlint is not installed in this environment");
+    return;
+  }
+
+  const tmp = await mkdtemp(join(tmpdir(), "actionlint-render-"));
+  try {
+    await mkdir(join(tmp, ".github/workflows"), { recursive: true });
+    for (const repo of ["dinkuskit/commerce", "dinkuskit/coupons", "dinkuskit/canvas", "dinkuskit/host"]) {
+      const yml = await renderCanonicalReleaseWorkflow({ repository: repo, toolkitSha: TOOLKIT_SHA });
+      const filename = `${repo.replace("/", "__")}.yml`;
+      const wfPath = join(tmp, ".github/workflows", filename);
+      await writeFile(wfPath, yml, "utf8");
+      execFileSync(actionlintBin, [wfPath], { stdio: "pipe" });
+    }
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
