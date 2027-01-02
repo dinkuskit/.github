@@ -23,7 +23,7 @@ two release tiers declared in [`release-graph.json`](../release-graph.json):
 
 | Path | Role |
 | --- | --- |
-| [`release-graph.json`](../release-graph.json) | Single reviewed release-graph manifest (tiers, subdirectories, slugs, channels, accepted signer workflows, dependency edges). |
+| [`release-graph.json`](../release-graph.json) | Single reviewed release-graph manifest (tiers, subdirectories, package managers (`npm`/`pnpm`), optional build/verify scripts, beta-tag opt-in, slugs, channels, accepted signer workflows, dependency edges). |
 | [`scripts/release/manifest.mjs`](../scripts/release/manifest.mjs) | Hashing (`sha256`, `sha512` SRI, multihash), JSONC parsing, SemVer comparison, path confinement, and **pre-attestation byte verification**. |
 | [`scripts/release/prepare-emdash-release.mjs`](../scripts/release/prepare-emdash-release.mjs) | Isolated EmDash bundle preparation with optional listing media, MCP metadata restoration, version-sync checks, and pilot size reserve budgets. |
 | [`scripts/release/registry-release-media.mjs`](../scripts/release/registry-release-media.mjs) | Symlink-safe validation and staging for optional listing images (`icon`, `banner`, `screenshots`) plus canonical media-manifest SHA-256 digesting. |

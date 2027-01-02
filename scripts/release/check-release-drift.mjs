@@ -47,11 +47,19 @@ export async function renderCanonicalReleaseWorkflow({
 
   const hasEmDash = repoConfig.channels.includes("emdash");
   const hasNpm = repoConfig.channels.includes("npm");
-  const supportsBeta = repoConfig.tier === "tier1" || Boolean(repoConfig.emdash?.betaSlug);
+  const supportsBeta =
+    repoConfig.tier === "tier1" ||
+    Boolean(repoConfig.allowBeta) ||
+    Boolean(repoConfig.emdash?.betaSlug);
   const tagGlob = supportsBeta ? '["v*.*.*"]' : '["v[0-9]+.[0-9]+.[0-9]+"]';
   const pluginDir = repoConfig.pluginDirectory || repoConfig.packageDirectory || ".";
   const pkgDir = repoConfig.packageDirectory || ".";
+  const packageManager = repoConfig.packageManager || "npm";
+  if (packageManager !== "npm" && packageManager !== "pnpm") {
+    throw new Error(`Unsupported packageManager "${packageManager}" for "${repository}"`);
+  }
   const buildScript = repoConfig.buildScript ?? "build";
+  const verifyScript = repoConfig.verifyScript || "";
   const nodeVersionFile = repoConfig.nodeVersionFile || graph.defaultNodeVersionFile || ".nvmrc";
   const retentionDays = String(graph.artifactRetentionDays || 14);
   const publisherDid = repoConfig.emdash?.publisherDid || graph.defaultPublisherDid;
@@ -124,7 +132,7 @@ export async function renderCanonicalReleaseWorkflow({
       "",
       "      - name: Build and verify package",
       `        working-directory: ${pluginDir}`,
-      `        run: npm run ${buildScript} && npm test`,
+      `        run: ${buildScript ? `npm run ${buildScript} && npm test` : "npm test"}`,
       "",
       "      - name: Pack EmDash release bundle and emit custody digests",
       "        id: pack",
@@ -225,6 +233,11 @@ export async function renderCanonicalReleaseWorkflow({
       ? "${{ needs.pack-emdash.outputs.release_mode }}"
       : "${{ needs.release-tag.outputs.release_mode }}";
 
+    const packageManagerLine =
+      packageManager === "npm" ? "" : `      package_manager: ${packageManager}`;
+    const buildScriptValue = buildScript === "" ? '""' : buildScript;
+    const verifyScriptLine = verifyScript ? `      verify_script: ${verifyScript}` : "";
+
     npmPublishJob = [
       "  publish-npm:",
       `    name: Publish ${repoConfig.npmPackage} to npm (OIDC)`,
@@ -237,7 +250,9 @@ export async function renderCanonicalReleaseWorkflow({
       "    with:",
       `      version: ${versionExpr}`,
       `      release_mode: ${modeExpr}`,
-      `      build_script: ${buildScript}`,
+      packageManagerLine,
+      `      build_script: ${buildScriptValue}`,
+      verifyScriptLine,
       `      node_version_file: ${nodeVersionFile}`,
       `      working_directory: ${pkgDir}`,
       "",

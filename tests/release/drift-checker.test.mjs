@@ -54,14 +54,30 @@ test("canonical template enforces read-only pack, clean-runner publish, canvas p
   assert.match(canvasYml, /working-directory: plugin/);
   assert.match(canvasYml, /cache-dependency-path: plugin\/package-lock\.json/);
 
-  // npm-only repo (host) has no EmDash pack/publish jobs
+  // npm-only pnpm repo (host) has no EmDash pack/publish jobs and passes pnpm + verify_script + beta tags
   const hostYml = await renderCanonicalReleaseWorkflow({
     repository: "dinkuskit/host",
     toolkitSha: TOOLKIT_SHA,
   });
   assert.doesNotMatch(hostYml, /pack-emdash:/);
+  assert.match(hostYml, /tags: \["v\*\.\*\.\*"\]/);
+  assert.match(hostYml, /ALLOW_BETA: "true"/);
   assert.match(hostYml, /release-tag:/);
   assert.match(hostYml, /publish-npm:/);
+  assert.match(hostYml, /package_manager: pnpm/);
+  assert.match(hostYml, /build_script: build/);
+  assert.match(hostYml, /verify_script: verify:consumer/);
+
+  // npm-only repo with no build script (courier) renders explicit empty build_script and omits default package_manager
+  const courierYml = await renderCanonicalReleaseWorkflow({
+    repository: "dinkuskit/courier",
+    toolkitSha: TOOLKIT_SHA,
+  });
+  assert.doesNotMatch(courierYml, /pack-emdash:/);
+  assert.doesNotMatch(courierYml, /package_manager:/);
+  assert.doesNotMatch(courierYml, /verify_script:/);
+  assert.match(courierYml, /tags: \["v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+"\]/);
+  assert.match(courierYml, /build_script: ""/);
 });
 
 test("checkReleaseDrift passes on clean canonical repo and fails closed on drift, unpinned refs, or banned scripts", async () => {
@@ -126,13 +142,47 @@ test("rendered canonical workflows pass actionlint syntax validation when action
   const tmp = await mkdtemp(join(tmpdir(), "actionlint-render-"));
   try {
     await mkdir(join(tmp, ".github/workflows"), { recursive: true });
-    for (const repo of ["dinkuskit/commerce", "dinkuskit/coupons", "dinkuskit/canvas", "dinkuskit/host"]) {
+    for (const repo of ["dinkuskit/commerce", "dinkuskit/coupons", "dinkuskit/canvas", "dinkuskit/courier", "dinkuskit/host"]) {
       const yml = await renderCanonicalReleaseWorkflow({ repository: repo, toolkitSha: TOOLKIT_SHA });
       const filename = `${repo.replace("/", "__")}.yml`;
       const wfPath = join(tmp, ".github/workflows", filename);
       await writeFile(wfPath, yml, "utf8");
       execFileSync(actionlintBin, [wfPath], { stdio: "pipe" });
     }
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("renderCanonicalReleaseWorkflow fails closed on unsupported packageManager", async () => {
+  const tmp = await mkdtemp(join(tmpdir(), "bad-pm-graph-"));
+  try {
+    const graphPath = join(tmp, "release-graph.json");
+    await writeFile(
+      graphPath,
+      JSON.stringify({
+        schema: 1,
+        repositories: {
+          "dinkuskit/example": {
+            tier: "tier2",
+            packageDirectory: ".",
+            npmPackage: "@dinkuskit/example",
+            packageManager: "yarn",
+            channels: ["npm"],
+          },
+        },
+      }),
+      "utf8",
+    );
+    await assert.rejects(
+      () =>
+        renderCanonicalReleaseWorkflow({
+          repository: "dinkuskit/example",
+          toolkitSha: TOOLKIT_SHA,
+          graphPath,
+        }),
+      /Unsupported packageManager "yarn"/,
+    );
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
