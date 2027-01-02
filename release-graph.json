@@ -145,7 +145,7 @@
       "tier": "tier2",
       "packageDirectory": ".",
       "npmPackage": "@dinkuskit/courier",
-      "buildScript": "build",
+      "buildScript": "",
       "channels": ["npm"],
       "dependsOn": []
     },
@@ -153,7 +153,10 @@
       "tier": "tier2",
       "packageDirectory": ".",
       "npmPackage": "@dinkuskit/host",
+      "packageManager": "pnpm",
       "buildScript": "build",
+      "verifyScript": "verify:consumer",
+      "allowBeta": true,
       "channels": ["npm"],
       "dependsOn": [
         "dinkuskit/commerce",

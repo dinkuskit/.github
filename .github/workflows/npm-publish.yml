@@ -37,18 +37,28 @@ on:
         description: "Delegated release mode from release.yml ('beta' or 'stable', lowercase)"
         required: true
         type: string
+      package_manager:
+        description: "Package manager used for install, build, verify, and pack ('npm' or 'pnpm')"
+        required: false
+        type: string
+        default: "npm"
       build_script:
-        description: "npm script name to build dist artifacts before packing (empty to skip)"
+        description: "package.json script name to build dist artifacts before packing (empty to skip)"
         required: false
         type: string
         default: "build"
+      verify_script:
+        description: "Optional package.json script name to run after build and before packing (empty to skip)"
+        required: false
+        type: string
+        default: ""
       node_version_file:
         description: "Path to the Node version file passed to actions/setup-node"
         required: false
         type: string
         default: ".nvmrc"
       working_directory:
-        description: "Package directory relative to repo root (must contain package-lock.json)"
+        description: "Package directory relative to repo root (must contain package-lock.json or pnpm-lock.yaml)"
         required: false
         type: string
         default: "."
@@ -110,7 +120,9 @@ jobs:
           GITHUB_REF_VAL: ${{ github.ref }}
           TAG_VERSION: ${{ inputs.version }}
           RELEASE_MODE: ${{ inputs.release_mode }}
+          PACKAGE_MANAGER: ${{ inputs.package_manager }}
           BUILD_SCRIPT: ${{ inputs.build_script }}
+          VERIFY_SCRIPT: ${{ inputs.verify_script }}
           WORKDIR: ${{ inputs.working_directory }}
         run: |
           set -euo pipefail
@@ -123,7 +135,9 @@ jobs:
           const ref = process.env.GITHUB_REF_VAL || "";
           const version = process.env.TAG_VERSION || "";
           const mode = process.env.RELEASE_MODE || "";
+          const packageManager = process.env.PACKAGE_MANAGER || "npm";
           const buildScript = process.env.BUILD_SCRIPT || "";
+          const verifyScript = process.env.VERIFY_SCRIPT || "";
           const workdir = process.env.WORKDIR || ".";
 
           if (eventName !== "push" && eventName !== "workflow_dispatch") {
@@ -134,6 +148,9 @@ jobs:
           }
           if (mode !== "stable" && mode !== "beta") {
             throw new Error(`Invalid release_mode "${mode}"; expected lowercase "stable" or "beta".`);
+          }
+          if (packageManager !== "npm" && packageManager !== "pnpm") {
+            throw new Error(`Invalid package_manager "${packageManager}"; expected "npm" or "pnpm".`);
           }
           const isCanonicalStable = /^\d+\.\d+\.\d+$/.test(version);
           const isCanonicalBeta = /^\d+\.\d+\.\d+-beta\.\d+$/.test(version);
@@ -153,10 +170,13 @@ jobs:
           if (buildScript && !/^[A-Za-z0-9:_-]+$/.test(buildScript)) {
             throw new Error(`Invalid build_script "${buildScript}".`);
           }
+          if (verifyScript && !/^[A-Za-z0-9:_-]+$/.test(verifyScript)) {
+            throw new Error(`Invalid verify_script "${verifyScript}".`);
+          }
 
           const plannedTag = mode === "beta" ? "beta" : "latest";
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `planned_dist_tag=${plannedTag}\n`);
-          console.log(`Gate passed: ${expectedRef} (${mode}) -> planned dist-tag "${plannedTag}"`);
+          console.log(`Gate passed: ${expectedRef} (${mode}, ${packageManager}) -> planned dist-tag "${plannedTag}"`);
           NODE
 
       - name: Checkout tagged commit
@@ -165,9 +185,10 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Verify tag resolves to checked-out commit and npm lockfile contract
+      - name: Verify tag resolves to checked-out commit and lockfile contract
         env:
           TAG_VERSION: ${{ inputs.version }}
+          PACKAGE_MANAGER: ${{ inputs.package_manager }}
           WORKDIR: ${{ inputs.working_directory }}
         run: |
           set -euo pipefail
@@ -177,21 +198,41 @@ jobs:
             echo "::error title=Tag commit mismatch::refs/tags/v${TAG_VERSION} (${TAG_COMMIT}) / HEAD (${HEAD_COMMIT}) != GITHUB_SHA (${GITHUB_SHA})."
             exit 1
           fi
-          if [ -f "${WORKDIR}/pnpm-lock.yaml" ]; then
-            echo "::error title=Unsupported package manager::${WORKDIR}/pnpm-lock.yaml detected; npm-publish.yml is npm-only (requires package-lock.json)."
-            exit 1
-          fi
-          if [ ! -f "${WORKDIR}/package-lock.json" ]; then
-            echo "::error title=Missing package-lock.json::Expected ${WORKDIR}/package-lock.json for deterministic npm ci."
-            exit 1
+          if [ "$PACKAGE_MANAGER" = "pnpm" ]; then
+            if [ ! -f "${WORKDIR}/pnpm-lock.yaml" ]; then
+              echo "::error title=Missing pnpm-lock.yaml::Expected ${WORKDIR}/pnpm-lock.yaml for deterministic pnpm install --frozen-lockfile."
+              exit 1
+            fi
+          else
+            if [ -f "${WORKDIR}/pnpm-lock.yaml" ]; then
+              echo "::error title=Unsupported package manager::${WORKDIR}/pnpm-lock.yaml detected; set package_manager: pnpm or remove pnpm-lock.yaml."
+              exit 1
+            fi
+            if [ ! -f "${WORKDIR}/package-lock.json" ]; then
+              echo "::error title=Missing package-lock.json::Expected ${WORKDIR}/package-lock.json for deterministic npm ci."
+              exit 1
+            fi
           fi
 
-      - name: Setup Node.js
+      - name: Setup pnpm
+        if: inputs.package_manager == 'pnpm'
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+
+      - name: Setup Node.js (npm)
+        if: inputs.package_manager == 'npm'
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: ${{ inputs.node_version_file }}
           cache: npm
           cache-dependency-path: ${{ inputs.working_directory }}/package-lock.json
+
+      - name: Setup Node.js (pnpm)
+        if: inputs.package_manager == 'pnpm'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ${{ inputs.node_version_file }}
+          cache: pnpm
+          cache-dependency-path: ${{ inputs.working_directory }}/pnpm-lock.yaml
 
       - name: Verify npm >= 11.5.1 OIDC floor and record exact Node version
         id: toolchain
@@ -218,7 +259,15 @@ jobs:
 
       - name: Install dependencies
         working-directory: ${{ inputs.working_directory }}
-        run: npm ci
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package_manager }}
+        run: |
+          set -euo pipefail
+          if [ "$PACKAGE_MANAGER" = "pnpm" ]; then
+            pnpm install --frozen-lockfile
+          else
+            npm ci
+          fi
 
       - name: Verify stable version or stamp beta version into checkout
         working-directory: ${{ inputs.working_directory }}
@@ -248,20 +297,46 @@ jobs:
         if: inputs.build_script != ''
         working-directory: ${{ inputs.working_directory }}
         env:
+          PACKAGE_MANAGER: ${{ inputs.package_manager }}
           BUILD_SCRIPT: ${{ inputs.build_script }}
-        run: npm run "$BUILD_SCRIPT"
+        run: |
+          set -euo pipefail
+          if [ "$PACKAGE_MANAGER" = "pnpm" ]; then
+            pnpm run "$BUILD_SCRIPT"
+          else
+            npm run "$BUILD_SCRIPT"
+          fi
+
+      - name: Verify package artifacts
+        if: inputs.verify_script != ''
+        working-directory: ${{ inputs.working_directory }}
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package_manager }}
+          VERIFY_SCRIPT: ${{ inputs.verify_script }}
+        run: |
+          set -euo pipefail
+          if [ "$PACKAGE_MANAGER" = "pnpm" ]; then
+            pnpm run "$VERIFY_SCRIPT"
+          else
+            npm run "$VERIFY_SCRIPT"
+          fi
 
       - name: Pack once and verify packed tarball manifest, entrypoints, and SHA-512 SRI
         id: pack
         working-directory: ${{ inputs.working_directory }}
         env:
           TAG_VERSION: ${{ inputs.version }}
+          PACKAGE_MANAGER: ${{ inputs.package_manager }}
           PACK_DIR: ${{ runner.temp }}/npm-pack
         run: |
           set -euo pipefail
           rm -rf "$PACK_DIR"
           mkdir -p "$PACK_DIR"
-          npm pack --json --pack-destination "$PACK_DIR" > "${PACK_DIR}/pack.json"
+          if [ "$PACKAGE_MANAGER" = "pnpm" ]; then
+            pnpm pack --pack-destination "$PACK_DIR"
+          else
+            npm pack --pack-destination "$PACK_DIR"
+          fi
 
           node --input-type=module - <<'NODE'
           import { execFileSync } from "node:child_process";
@@ -271,11 +346,11 @@ jobs:
 
           const packDir = process.env.PACK_DIR;
           const tagVersion = process.env.TAG_VERSION;
-          const packInfo = JSON.parse(fs.readFileSync(path.join(packDir, "pack.json"), "utf8"));
-          if (!Array.isArray(packInfo) || packInfo.length !== 1) {
-            throw new Error(`Expected exactly 1 packed tarball, got ${JSON.stringify(packInfo)}`);
+          const tgzFiles = fs.readdirSync(packDir).filter((f) => f.endsWith(".tgz"));
+          if (tgzFiles.length !== 1) {
+            throw new Error(`Expected exactly 1 packed tarball in ${packDir}, got ${JSON.stringify(tgzFiles)}`);
           }
-          const filename = packInfo[0].filename;
+          const filename = tgzFiles[0];
           if (!filename || path.basename(filename) !== filename || !filename.endsWith(".tgz")) {
             throw new Error(`Unexpected tarball filename: "${filename}"`);
           }
@@ -305,6 +380,11 @@ jobs:
           }
           if (pkg.version !== tagVersion) {
             throw new Error(`Packed package.json version (${pkg.version}) != tag version (${tagVersion})`);
+          }
+          for (const [dep, spec] of Object.entries(pkg.dependencies ?? {})) {
+            if (/^(?:workspace:|file:|link:|github:|git\+)/u.test(String(spec))) {
+              throw new Error(`Packed dependency ${dep} has non-registry specifier "${spec}"`);
+            }
           }
 
           // Collect declared package entrypoints (main, bin, exports) and verify they exist in the .tgz.
@@ -504,30 +584,62 @@ jobs:
             process.exit(0);
           }
 
-          // VERSION_ABSENT: choose monotonic dist-tag so hotfixes never move `latest` backwards.
-          const parseStable = (v) => {
-            const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v || "");
-            return m ? m.slice(1).map(Number) : null;
+          // VERSION_ABSENT: choose monotonic dist-tag so no shared channel (`latest`, `beta`, `release-X.Y`) ever moves backwards.
+          const parseSemver = (v) => {
+            const m = /^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/.exec(v || "");
+            if (!m) return null;
+            return {
+              major: Number(m[1]),
+              minor: Number(m[2]),
+              patch: Number(m[3]),
+              beta: m[4] === undefined ? null : Number(m[4]),
+            };
           };
-          const semverGt = (a, b) => {
-            for (let i = 0; i < 3; i++) {
-              if (a[i] !== b[i]) return a[i] > b[i];
+          const compareSemver = (a, b) => {
+            for (const key of ["major", "minor", "patch"]) {
+              if (a[key] !== b[key]) return a[key] - b[key];
             }
-            return false;
+            if (a.beta === null && b.beta === null) return 0;
+            if (a.beta === null) return 1;
+            if (b.beta === null) return -1;
+            return a.beta - b.beta;
+          };
+          const channelHigherThanIncoming = (channelTag, incomingVer) => {
+            const current = parseSemver(doc["dist-tags"]?.[channelTag]);
+            return Boolean(current && compareSemver(current, incomingVer) > 0);
           };
 
-          let effectiveTag = "beta";
-          if (releaseMode === "stable") {
-            const incoming = parseStable(pkgVersion);
-            const currentLatest = parseStable(doc["dist-tags"]?.latest);
-            if (currentLatest && incoming && semverGt(currentLatest, incoming)) {
-              effectiveTag = `release-${incoming[0]}.${incoming[1]}`;
+          const incoming = parseSemver(pkgVersion);
+          if (!incoming) {
+            throw new Error(`Unable to parse canonical incoming version "${pkgVersion}".`);
+          }
+          const archiveTag = `archive-${pkgVersion.replace(/[^0-9A-Za-z.-]/g, "-")}`;
+
+          let effectiveTag;
+          if (releaseMode === "beta") {
+            if (channelHigherThanIncoming("beta", incoming)) {
+              effectiveTag = archiveTag;
+              console.log(
+                `Preserving higher dist-tag beta=${doc["dist-tags"].beta}; publishing ${pkgVersion} to --tag ${effectiveTag}`,
+              );
+            } else {
+              effectiveTag = "beta";
+            }
+          } else if (channelHigherThanIncoming("latest", incoming)) {
+            const maintTag = `release-${incoming.major}.${incoming.minor}`;
+            if (channelHigherThanIncoming(maintTag, incoming)) {
+              effectiveTag = archiveTag;
+              console.log(
+                `Preserving higher dist-tag ${maintTag}=${doc["dist-tags"][maintTag]}; publishing ${pkgVersion} to --tag ${effectiveTag}`,
+              );
+            } else {
+              effectiveTag = maintTag;
               console.log(
                 `Preserving higher dist-tag latest=${doc["dist-tags"].latest}; publishing ${pkgVersion} to --tag ${effectiveTag}`,
               );
-            } else {
-              effectiveTag = "latest";
             }
+          } else {
+            effectiveTag = "latest";
           }
 
           // 4. Publish the exact verified tarball with lifecycle scripts disabled.
