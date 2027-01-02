@@ -1,0 +1,166 @@
+name: Tier 1 release orchestration (reserve, cut-beta, abandon)
+description: >-
+  Executes Tier 1 trunk-first version reservation, monotonic beta cutting (on
+  main or on-demand release/X.Y.Z escape hatch), or reviewed reservation
+  abandonment against the repository's orphan-branch CAS reservation store and
+  syncs reservation / tombstone state to dinkuskit/live-journeys.
+
+inputs:
+  action:
+    description: Tier 1 action to execute (reserve-on-merge | cut-beta | abandon).
+    required: true
+  repository:
+    description: Target repository in owner/repo form (defaults to github.repository).
+    required: false
+    default: ""
+  release-token:
+    description: Scoped Release GitHub App token with contents:write for orphan CAS, release/* branches, and v* tags.
+    required: true
+  live-journeys-token:
+    description: Optional fine-grained token with Actions:write on dinkuskit/live-journeys for wave-worker sync.
+    required: false
+    default: ""
+  beta-version:
+    description: Optional explicit X.Y.Z-beta.N version for cut-beta.
+    required: false
+    default: ""
+  fix-commit:
+    description: Optional merged main commit SHA for cut-beta (required when routing onto release/X.Y.Z).
+    required: false
+    default: ""
+  reviewed-pr:
+    description: Reviewed PR URL authorizing reservation abandonment (required for abandon).
+    required: false
+    default: ""
+  reason:
+    description: Operator reason recorded on release fix or abandonment.
+    required: false
+    default: ""
+  state-branch:
+    description: Orphan Git branch storing reservation state.
+    required: false
+    default: "release-reservation-state"
+  wave-repository:
+    description: Repository hosting the batched live-journeys wave worker.
+    required: false
+    default: "dinkuskit/live-journeys"
+  wave-workflow:
+    description: Workflow filename in wave-repository accepting intake actions.
+    required: false
+    default: "wave-worker.yml"
+
+outputs:
+  status:
+    description: Orchestration result status.
+    value: ${{ steps.run.outputs.status }}
+  reservation-id:
+    description: Active or transitioned reservation ID.
+    value: ${{ steps.run.outputs.reservation-id }}
+  version:
+    description: Reserved stable SemVer X.Y.Z.
+    value: ${{ steps.run.outputs.version }}
+  beta-version:
+    description: Cut beta SemVer X.Y.Z-beta.N (when applicable).
+    value: ${{ steps.run.outputs.beta-version }}
+  tag-name:
+    description: Created beta tag name (when applicable).
+    value: ${{ steps.run.outputs.tag-name }}
+  generation:
+    description: Monotonic reservation generation after this action.
+    value: ${{ steps.run.outputs.generation }}
+  target-branch:
+    description: Branch holding the beta commit (main or release/X.Y.Z).
+    value: ${{ steps.run.outputs.target-branch }}
+  target-sha:
+    description: Tagged commit SHA.
+    value: ${{ steps.run.outputs.target-sha }}
+  used-release-branch:
+    description: Whether cut-beta routed onto an on-demand release/X.Y.Z branch.
+    value: ${{ steps.run.outputs.used-release-branch }}
+
+runs:
+  using: composite
+  steps:
+    - name: Execute Tier 1 reservation orchestration
+      id: run
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        ACTION_KIND: ${{ inputs.action }}
+        TARGET_REPO: ${{ inputs.repository || github.repository }}
+        RELEASE_TOKEN: ${{ inputs.release-token }}
+        BETA_VERSION: ${{ inputs.beta-version }}
+        FIX_COMMIT: ${{ inputs.fix-commit }}
+        REVIEWED_PR: ${{ inputs.reviewed-pr }}
+        REASON: ${{ inputs.reason }}
+        STATE_BRANCH: ${{ inputs.state-branch }}
+      run: |
+        set -euo pipefail
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        AUTH_B64="$(printf 'x-access-token:%s' "$RELEASE_TOKEN" | base64 | tr -d '\n')"
+        git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic ${AUTH_B64}"
+        trap 'git config --local --unset-all http.https://github.com/.extraheader || true' EXIT
+
+        ARGS=(
+          "$ACTION_KIND"
+          "--repo-dir" "$GITHUB_WORKSPACE"
+          "--repo" "$TARGET_REPO"
+          "--state-branch" "$STATE_BRANCH"
+          "--github-output" "$GITHUB_OUTPUT"
+        )
+        case "$ACTION_KIND" in
+          reserve-on-merge)
+            ;;
+          cut-beta)
+            if [ -n "$BETA_VERSION" ]; then
+              ARGS+=("--version" "$BETA_VERSION")
+            fi
+            if [ -n "$FIX_COMMIT" ]; then
+              ARGS+=("--fix-commit" "$FIX_COMMIT")
+            fi
+            if [ -n "$REASON" ]; then
+              ARGS+=("--reason" "$REASON")
+            fi
+            ;;
+          abandon)
+            if [ -z "$REVIEWED_PR" ]; then
+              echo "::error title=Missing reviewed_pr::Abandoning a Tier 1 reservation requires a reviewed PR URL."
+              exit 1
+            fi
+            ARGS+=("--reviewed-pr" "$REVIEWED_PR")
+            if [ -n "$REASON" ]; then
+              ARGS+=("--reason" "$REASON")
+            fi
+            ;;
+          *)
+            echo "::error::Unsupported Tier 1 orchestration action: ${ACTION_KIND}"
+            exit 1
+            ;;
+        esac
+
+        node "$ACTION_PATH/../../../scripts/release/tier1-orchestrator.mjs" "${ARGS[@]}"
+
+    - name: Sync reservation and tombstone state to live-journeys wave worker
+      if: steps.run.outputs.sync-reservation-json != '' && inputs.live-journeys-token != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.live-journeys-token }}
+        WAVE_REPO: ${{ inputs.wave-repository }}
+        WAVE_WORKFLOW: ${{ inputs.wave-workflow }}
+        SYNC_JSON: ${{ steps.run.outputs.sync-reservation-json }}
+        TOMBSTONE_JSON: ${{ steps.run.outputs.tombstone-json }}
+      run: |
+        set -euo pipefail
+        gh workflow run "$WAVE_WORKFLOW" \
+          --repo "$WAVE_REPO" \
+          --ref main \
+          -f action=sync-reservation \
+          -f payload_json="$SYNC_JSON"
+        if [ -n "$TOMBSTONE_JSON" ]; then
+          gh workflow run "$WAVE_WORKFLOW" \
+            --repo "$WAVE_REPO" \
+            --ref main \
+            -f action=tombstone \
+            -f payload_json="$TOMBSTONE_JSON"
+        fi

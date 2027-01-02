@@ -4,12 +4,18 @@
   "defaultEmDashServiceUrl": "https://releases.emdashcms.com",
   "defaultNodeVersionFile": ".nvmrc",
   "artifactRetentionDays": 14,
+  "defaultReservationBranch": "release-reservation-state",
+  "defaultWaveRepository": "dinkuskit/live-journeys",
+  "defaultWaveWorkflow": "wave-worker.yml",
+  "defaultWaveStateBranch": "wave-queue-state",
+  "defaultPromotionEnvironment": "release-promotion",
   "repositories": {
     "dinkuskit/commerce": {
       "tier": "tier1",
       "packageDirectory": ".",
       "npmPackage": "@dinkuskit/commerce",
       "buildScript": "build",
+      "maxMajor": 0,
       "channels": ["emdash", "npm"],
       "emdash": {
         "stableSlug": "dinkus-commerce",
@@ -44,6 +50,7 @@
       "packageDirectory": ".",
       "npmPackage": "@dinkuskit/inventory",
       "buildScript": "build",
+      "maxMajor": 0,
       "channels": ["emdash", "npm"],
       "emdash": {
         "stableSlug": "dinkus-inventory",
@@ -60,6 +67,7 @@
       "packageDirectory": ".",
       "npmPackage": "@dinkuskit/ship",
       "buildScript": "build",
+      "maxMajor": 0,
       "channels": ["emdash", "npm"],
       "emdash": {
         "stableSlug": "dinkus-ship",
@@ -170,11 +178,13 @@
       "packageDirectory": ".",
       "pluginDirectory": "plugin",
       "npmPackage": "@dinkuskit/canvas",
-      "buildScript": "build",
+      "buildScript": "",
       "channels": ["emdash", "npm"],
       "emdash": {
         "stableSlug": "dinkus-canvas",
         "stableName": "DinkusKit Canvas",
+        "buildScript": "build",
+        "testScript": "typecheck",
         "acceptedSignerWorkflow": "release.yml",
         "restoreMcpFromManifest": false
       },
@@ -203,6 +213,7 @@
       "packageDirectory": ".",
       "npmPackage": "@dinkuskit/create",
       "buildScript": "build",
+      "allowBeta": true,
       "channels": ["npm"],
       "dependsOn": ["dinkuskit/template-store"]
     }

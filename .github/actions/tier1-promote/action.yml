@@ -1,0 +1,169 @@
+name: Verify attested wave receipt and promote Tier 1 beta to stable tag
+description: >-
+  Fetches the passing wave-receipt.json from dinkuskit/live-journeys, verifies
+  its cryptographic Sigstore attestation via gh attestation verify, atomically
+  rechecks reservation generation and dependency readiness under CAS, and
+  creates ONLY the stable tag vX.Y.Z via the Release GitHub App token.
+
+inputs:
+  repository:
+    description: Target repository in owner/repo form (defaults to github.repository).
+    required: false
+    default: ""
+  beta-version:
+    description: Verified beta SemVer to promote (X.Y.Z-beta.N).
+    required: true
+  wave-id:
+    description: Passing dinkuskit/live-journeys wave ID whose attested receipt proves beta-version.
+    required: true
+  release-token:
+    description: Scoped Release GitHub App token with contents:write for orphan CAS and stable tag push.
+    required: true
+  live-journeys-token:
+    description: >-
+      Fine-grained token for dinkuskit/live-journeys (private repo) with
+      contents:read, attestations:read, and actions:write to fetch durable
+      wave receipts, verify Sigstore attestations, and sync promoted tombstones.
+    required: true
+  expected-bundle-sha256:
+    description: Optional 64-hex SHA-256 bundle digest pin to cross-check against the wave receipt.
+    required: false
+    default: ""
+  state-branch:
+    description: Orphan Git branch storing reservation state.
+    required: false
+    default: "release-reservation-state"
+  wave-repository:
+    description: Repository hosting the batched live-journeys wave worker and attested receipts.
+    required: false
+    default: "dinkuskit/live-journeys"
+  wave-workflow:
+    description: Workflow filename in wave-repository that signed the wave receipt attestation.
+    required: false
+    default: "wave-worker.yml"
+  wave-state-branch:
+    description: Orphan Git branch in wave-repository storing durable receipts/<waveId>.json.
+    required: false
+    default: "wave-queue-state"
+
+outputs:
+  status:
+    description: Promotion status (promoted).
+    value: ${{ steps.promote.outputs.status }}
+  stable-tag:
+    description: Created stable Git tag (vX.Y.Z).
+    value: ${{ steps.promote.outputs.stable-tag }}
+  target-sha:
+    description: Commit SHA tagged as vX.Y.Z.
+    value: ${{ steps.promote.outputs.target-sha }}
+  reservation-id:
+    description: Promoted reservation ID.
+    value: ${{ steps.promote.outputs.reservation-id }}
+  generation:
+    description: Verified reservation generation at promotion time.
+    value: ${{ steps.promote.outputs.generation }}
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch durable wave receipt and verify Sigstore build provenance attestation
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.live-journeys-token }}
+        WAVE_REPO: ${{ inputs.wave-repository }}
+        WAVE_WORKFLOW: ${{ inputs.wave-workflow }}
+        WAVE_STATE_BRANCH: ${{ inputs.wave-state-branch }}
+        WAVE_ID: ${{ inputs.wave-id }}
+        BETA_VERSION: ${{ inputs.beta-version }}
+      run: |
+        set -euo pipefail
+        if [ -z "$GH_TOKEN" ]; then
+          echo "::error title=Missing live-journeys-token::Fetching receipts and verifying attestations from private repository ${WAVE_REPO} requires DINKUS_LIVE_JOURNEYS_TOKEN (scopes: contents:read, attestations:read, actions:write)."
+          exit 1
+        fi
+        if [ -z "$BETA_VERSION" ] || [ -z "$WAVE_ID" ]; then
+          echo "::error title=Missing promote inputs::Promote requires both beta_version (X.Y.Z-beta.N) and wave_id."
+          exit 1
+        fi
+        if [[ ! "$WAVE_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || [[ "$WAVE_ID" == *".."* ]]; then
+          echo "::error title=Invalid wave_id::wave_id '${WAVE_ID}' contains disallowed characters."
+          exit 1
+        fi
+
+        RECEIPT_FILE="${RUNNER_TEMP}/wave-receipt-${WAVE_ID}.json"
+        gh api \
+          -H "Accept: application/vnd.github.raw+json" \
+          "repos/${WAVE_REPO}/contents/receipts/${WAVE_ID}.json?ref=${WAVE_STATE_BRANCH}" \
+          > "$RECEIPT_FILE"
+
+        gh attestation verify "$RECEIPT_FILE" \
+          --repo "$WAVE_REPO" \
+          --signer-workflow "${WAVE_REPO}/.github/workflows/${WAVE_WORKFLOW}"
+
+    - name: Atomically recheck generation lock, verify dependencies, and push stable tag
+      id: promote
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        TARGET_REPO: ${{ inputs.repository || github.repository }}
+        RELEASE_TOKEN: ${{ inputs.release-token }}
+        BETA_VERSION: ${{ inputs.beta-version }}
+        WAVE_ID: ${{ inputs.wave-id }}
+        WAVE_REPO: ${{ inputs.wave-repository }}
+        EXPECTED_BUNDLE_SHA256: ${{ inputs.expected-bundle-sha256 }}
+        STATE_BRANCH: ${{ inputs.state-branch }}
+      run: |
+        set -euo pipefail
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        AUTH_B64="$(printf 'x-access-token:%s' "$RELEASE_TOKEN" | base64 | tr -d '\n')"
+        git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic ${AUTH_B64}"
+        trap 'git config --local --unset-all http.https://github.com/.extraheader || true' EXIT
+
+        RECEIPT_FILE="${RUNNER_TEMP}/wave-receipt-${WAVE_ID}.json"
+        ARGS=(
+          "verify-and-promote"
+          "--repo-dir" "$GITHUB_WORKSPACE"
+          "--repo" "$TARGET_REPO"
+          "--beta-version" "$BETA_VERSION"
+          "--wave-id" "$WAVE_ID"
+          "--wave-receipt-file" "$RECEIPT_FILE"
+          "--wave-repo" "$WAVE_REPO"
+          "--state-branch" "$STATE_BRANCH"
+          "--github-output" "$GITHUB_OUTPUT"
+        )
+        if [ -n "$EXPECTED_BUNDLE_SHA256" ]; then
+          ARGS+=("--expected-bundle-sha256" "$EXPECTED_BUNDLE_SHA256")
+        fi
+        node "$ACTION_PATH/../../../scripts/release/tier1-orchestrator.mjs" "${ARGS[@]}"
+
+    - name: Sync promoted reservation and tombstone to live-journeys wave worker
+      if: steps.promote.outputs.sync-reservation-json != '' && inputs.live-journeys-token != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.live-journeys-token }}
+        WAVE_REPO: ${{ inputs.wave-repository }}
+        WAVE_WORKFLOW: ${{ inputs.wave-workflow }}
+        SYNC_JSON: ${{ steps.promote.outputs.sync-reservation-json }}
+        TOMBSTONE_JSON: ${{ steps.promote.outputs.tombstone-json }}
+        STABLE_TAG: ${{ steps.promote.outputs.stable-tag }}
+        WAVE_ID: ${{ inputs.wave-id }}
+      run: |
+        set -euo pipefail
+        gh workflow run "$WAVE_WORKFLOW" \
+          --repo "$WAVE_REPO" \
+          --ref main \
+          -f action=sync-reservation \
+          -f payload_json="$SYNC_JSON"
+        if [ -n "$TOMBSTONE_JSON" ]; then
+          gh workflow run "$WAVE_WORKFLOW" \
+            --repo "$WAVE_REPO" \
+            --ref main \
+            -f action=tombstone \
+            -f payload_json="$TOMBSTONE_JSON"
+        fi
+        {
+          echo "## Promoted to \`${STABLE_TAG}\`"
+          echo "- Verified attested wave receipt: \`${WAVE_ID}\` (\`${WAVE_REPO}\`)"
+          echo "- Tag push will trigger read-only pack, clean-runner EmDash publish, and npm OIDC publish."
+        } >> "$GITHUB_STEP_SUMMARY"
