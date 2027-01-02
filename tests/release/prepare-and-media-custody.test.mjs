@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -261,6 +261,101 @@ test("prepareListingMedia rejects invalid image bytes and supports empty optiona
           ref: "refs/tags/v0.5.0",
         }),
       /Unsupported image bytes/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("prepareEmDashRelease supports custom distDir and generic confinedPath staging of sections and registry media", async () => {
+  const root = await mkdtemp(join(tmpdir(), "prep-sandbox-dist-"));
+  try {
+    await mkdir(join(root, "dist/sandbox"), { recursive: true });
+    await mkdir(join(root, "docs/registry"), { recursive: true });
+    await mkdir(join(root, "assets/registry"), { recursive: true });
+    await writeFile(join(root, "dist/sandbox/plugin.mjs"), "export default { id: 'payments' };\n");
+    await writeFile(join(root, "dist/sandbox/manifest.json"), JSON.stringify({ version: "0.8.0" }));
+    await writeFile(join(root, "docs/registry/description.md"), "# Payments\n");
+    await writeFile(join(root, "assets/registry/payments.png"), PNG_HEADER);
+    await writeFile(
+      join(root, "package.json"),
+      JSON.stringify({ name: "@dinkuskit/payments", version: "0.8.0", type: "module", license: "MIT" }),
+    );
+    await writeFile(
+      join(root, "package-lock.json"),
+      JSON.stringify({ name: "@dinkuskit/payments", version: "0.8.0", packages: { "": { version: "0.8.0" } } }),
+    );
+    await writeFile(
+      join(root, "emdash-plugin.jsonc"),
+      JSON.stringify({
+        slug: "dinkus-payments",
+        name: "DinkusKit Payments",
+        publisher: "did:plc:ekk4pjmkh3k3ql2kfoex3qt4",
+        sections: {
+          description: { file: "./docs/registry/description.md" },
+        },
+        release: {
+          artifacts: {
+            icon: { file: "./assets/registry/payments.png" },
+          },
+        },
+      }),
+    );
+
+    const packed = await prepareEmDashRelease({
+      rootDir: root,
+      distDir: "dist/sandbox",
+      version: "0.8.0",
+      runPluginCli: ({ selector, tempDir, receiptPath, expectedBundleRel, stagedPluginConfig }) => {
+        // Verify declared section docs and media were staged into isolated tempDir
+        assert.equal(readFileSync(join(tempDir, "docs/registry/description.md"), "utf8"), "# Payments\n");
+        assert.deepEqual(readFileSync(join(tempDir, "assets/registry/payments.png")), PNG_HEADER);
+        return fakePluginCliSync({ selector, tempDir, receiptPath, expectedBundleRel, stagedPluginConfig });
+      },
+    });
+    assert.equal(packed.slug, "dinkus-payments");
+    assert.deepEqual(await readFile(join(packed.releaseDir, "assets/registry/payments.png")), PNG_HEADER);
+    assert.equal(await readFile(join(packed.releaseDir, "docs/registry/description.md"), "utf8"), "# Payments\n");
+
+    const media = await prepareListingMedia({
+      root,
+      manifestFile: ".emdash-release/emdash-plugin.jsonc",
+      expectedSlug: "dinkus-payments",
+      ref: "refs/tags/v0.8.0",
+    });
+    assert.equal(media.images.length, 1);
+
+    const verified = await verifyDownloadedPackArtifact({
+      artifactDir: packed.releaseDir,
+      bundleName: packed.bundleName,
+      expectedSha256: packed.bundleSha256,
+      expectedSize: packed.bundleSize,
+      expectedChecksum: packed.bundleChecksum,
+      expectedMediaManifestSha256: media.mediaManifestSha256,
+    });
+    assert.equal(verified.ok, true);
+
+    // Path traversal on distDir fails closed
+    await assert.rejects(
+      () => prepareEmDashRelease({ rootDir: root, distDir: "../escape", version: "0.8.0", runPluginCli: fakePluginCliSync }),
+      /Path leaves allowed root/,
+    );
+
+    // Path traversal in declared sections.*.file fails closed
+    await writeFile(
+      join(root, "emdash-plugin.jsonc"),
+      JSON.stringify({
+        slug: "dinkus-payments",
+        name: "DinkusKit Payments",
+        publisher: "did:plc:ekk4pjmkh3k3ql2kfoex3qt4",
+        sections: {
+          description: { file: "../outside.md" },
+        },
+      }),
+    );
+    await assert.rejects(
+      () => prepareEmDashRelease({ rootDir: root, distDir: "dist/sandbox", version: "0.8.0", runPluginCli: fakePluginCliSync }),
+      /Path leaves allowed root/,
     );
   } finally {
     await rm(root, { recursive: true, force: true });

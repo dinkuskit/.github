@@ -15,6 +15,7 @@
       "packageDirectory": ".",
       "npmPackage": "@dinkuskit/commerce",
       "buildScript": "build",
+      "installIgnoreScripts": false,
       "maxMajor": 0,
       "channels": ["emdash", "npm"],
       "emdash": {
@@ -22,9 +23,14 @@
         "betaSlug": "dinkus-commerce-beta",
         "stableName": "DinkusKit Commerce",
         "betaName": "DinkusKit Commerce (Beta)",
+        "distDir": "dist/sandbox",
         "acceptedSignerWorkflow": "emdash-release.yml",
         "restoreMcpFromManifest": true,
         "reserveBudgetBytes": 122880
+      },
+      "postRelease": {
+        "playgroundPlugins": true,
+        "websiteDocsPlugin": "commerce"
       },
       "dependsOn": []
     },
@@ -39,9 +45,14 @@
         "betaSlug": "dinkus-payments-beta",
         "stableName": "DinkusKit Payments",
         "betaName": "DinkusKit Payments (Beta)",
+        "distDir": "dist/sandbox",
         "acceptedSignerWorkflow": "emdash-release.yml",
         "restoreMcpFromManifest": true,
         "reserveBudgetBytes": 122880
+      },
+      "postRelease": {
+        "playgroundPlugins": true,
+        "websiteDocsPlugin": "payments"
       },
       "dependsOn": ["dinkuskit/commerce"]
     },
@@ -76,6 +87,10 @@
         "betaName": "DinkusKit Ship (Beta)",
         "acceptedSignerWorkflow": "emdash-release.yml",
         "restoreMcpFromManifest": true
+      },
+      "postRelease": {
+        "playgroundPlugins": true,
+        "websiteDocsPlugin": "ship"
       },
       "dependsOn": ["dinkuskit/commerce"]
     },

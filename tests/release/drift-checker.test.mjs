@@ -100,6 +100,41 @@ test("canonical template enforces read-only pack, clean-runner publish, canvas p
   assert.match(tier1PromoteAction, /GH_TOKEN: \$\{\{ inputs\.live-journeys-token \}\}/);
   assert.doesNotMatch(tier1PromoteAction, /GH_TOKEN: \$\{\{ github\.token \}\}/);
 
+  // inventory omits postRelease and dist-dir and keeps --ignore-scripts
+  assert.doesNotMatch(inventoryYml, /playground-plugins:/);
+  assert.doesNotMatch(inventoryYml, /website-docs:/);
+  assert.doesNotMatch(inventoryYml, /dist-dir:/);
+  assert.match(inventoryYml, /npm ci --ignore-scripts --no-audit --no-fund/);
+
+  // commerce uses installIgnoreScripts: false (better-sqlite3), dist-dir: dist/sandbox, and stable-only postRelease hooks
+  assert.match(commerceYml, /dist-dir: dist\/sandbox/);
+  assert.doesNotMatch(commerceYml, /npm ci --ignore-scripts/);
+  assert.match(commerceYml, /run: npm ci --no-audit --no-fund/);
+  assert.match(commerceYml, /  playground-plugins:/);
+  assert.match(commerceYml, /  website-docs:/);
+  assert.match(commerceYml, /DOCS_PLUGIN: commerce/);
+  const commercePostSection = commerceYml.split("  playground-plugins:")[1];
+  assert.match(commercePostSection, /needs\.pack-emdash\.outputs\.release_mode == 'stable'/);
+
+  // payments uses dist-dir: dist/sandbox, keeps --ignore-scripts, and includes stable-only postRelease hooks
+  const paymentsYml = await renderCanonicalReleaseWorkflow({
+    repository: "dinkuskit/payments",
+    toolkitSha: TOOLKIT_SHA,
+  });
+  assert.match(paymentsYml, /dist-dir: dist\/sandbox/);
+  assert.match(paymentsYml, /npm ci --ignore-scripts --no-audit --no-fund/);
+  assert.match(paymentsYml, /  playground-plugins:/);
+  assert.match(paymentsYml, /DOCS_PLUGIN: payments/);
+
+  // ship keeps default dist dir (omits dist-dir) and includes stable-only postRelease hooks
+  const shipYml = await renderCanonicalReleaseWorkflow({
+    repository: "dinkuskit/ship",
+    toolkitSha: TOOLKIT_SHA,
+  });
+  assert.doesNotMatch(shipYml, /dist-dir:/);
+  assert.match(shipYml, /  playground-plugins:/);
+  assert.match(shipYml, /DOCS_PLUGIN: ship/);
+
   // npm-only pnpm repo (host) has no EmDash pack/publish jobs and passes pnpm + verify_script + beta tags
   const hostYml = await renderCanonicalReleaseWorkflow({
     repository: "dinkuskit/host",
@@ -256,6 +291,65 @@ test("renderCanonicalReleaseWorkflow fails closed on unsafe emdash.testScript or
           graphPath,
         }),
       /Invalid emdash\.testScript/,
+    );
+
+    // Unsafe distDir and websiteDocsPlugin must also fail closed
+    await writeFile(
+      graphPath,
+      JSON.stringify({
+        schema: 1,
+        defaultPublisherDid: "did:plc:ekk4pjmkh3k3ql2kfoex3qt4",
+        defaultEmDashServiceUrl: "https://releases.emdashcms.com",
+        repositories: {
+          "dinkuskit/example": {
+            tier: "tier1",
+            packageDirectory: ".",
+            npmPackage: "@dinkuskit/example",
+            channels: ["emdash", "npm"],
+            emdash: {
+              stableSlug: "dinkus-example",
+              betaSlug: "dinkus-example-beta",
+              stableName: "DinkusKit Example",
+              distDir: "../escape",
+            },
+          },
+        },
+      }),
+      "utf8",
+    );
+    await assert.rejects(
+      () => renderCanonicalReleaseWorkflow({ repository: "dinkuskit/example", toolkitSha: TOOLKIT_SHA, graphPath }),
+      /Invalid emdash\.distDir/,
+    );
+
+    await writeFile(
+      graphPath,
+      JSON.stringify({
+        schema: 1,
+        defaultPublisherDid: "did:plc:ekk4pjmkh3k3ql2kfoex3qt4",
+        defaultEmDashServiceUrl: "https://releases.emdashcms.com",
+        repositories: {
+          "dinkuskit/example": {
+            tier: "tier1",
+            packageDirectory: ".",
+            npmPackage: "@dinkuskit/example",
+            channels: ["emdash", "npm"],
+            emdash: {
+              stableSlug: "dinkus-example",
+              betaSlug: "dinkus-example-beta",
+              stableName: "DinkusKit Example",
+            },
+            postRelease: {
+              websiteDocsPlugin: "ship; rm -rf /",
+            },
+          },
+        },
+      }),
+      "utf8",
+    );
+    await assert.rejects(
+      () => renderCanonicalReleaseWorkflow({ repository: "dinkuskit/example", toolkitSha: TOOLKIT_SHA, graphPath }),
+      /Invalid postRelease\.websiteDocsPlugin/,
     );
   } finally {
     await rm(tmp, { recursive: true, force: true });

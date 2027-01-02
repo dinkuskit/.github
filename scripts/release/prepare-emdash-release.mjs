@@ -34,6 +34,42 @@ async function copyOptionalDirectory(sourceRoot, targetRoot, directory, required
   return true;
 }
 
+function collectDeclaredManifestFiles(pluginConfig) {
+  const files = [];
+  const sections = pluginConfig.sections;
+  if (sections && typeof sections === "object") {
+    for (const entry of Object.values(sections)) {
+      if (typeof entry?.file === "string" && entry.file.trim()) {
+        files.push(entry.file.trim());
+      }
+    }
+  }
+  const artifacts = pluginConfig.release?.artifacts ?? {};
+  if (typeof artifacts.icon?.file === "string" && artifacts.icon.file.trim()) {
+    files.push(artifacts.icon.file.trim());
+  }
+  if (typeof artifacts.banner?.file === "string" && artifacts.banner.file.trim()) {
+    files.push(artifacts.banner.file.trim());
+  }
+  if (Array.isArray(artifacts.screenshots)) {
+    for (const shot of artifacts.screenshots) {
+      if (typeof shot?.file === "string" && shot.file.trim()) {
+        files.push(shot.file.trim());
+      }
+    }
+  }
+  return [...new Set(files)];
+}
+
+async function copyConfinedFiles(sourceRoot, targetRoot, relFiles) {
+  for (const relFile of relFiles) {
+    const src = await confinedPath(sourceRoot, relFile, { expectFile: true });
+    const dst = await confinedPath(targetRoot, relFile, { allowMissingTail: true });
+    await mkdir(dirname(dst), { recursive: true });
+    await copyFile(src, dst);
+  }
+}
+
 function defaultRunPluginCli({ cliPath, selector, tempDir, receiptPath }) {
   execFileSync(
     process.execPath,
@@ -57,6 +93,7 @@ function defaultRunPluginCli({ cliPath, selector, tempDir, receiptPath }) {
 export async function prepareEmDashRelease({
   rootDir,
   outDir = ".emdash-release",
+  distDir = "dist",
   version: requestedVersion,
   slug: requestedSlug,
   betaSlug,
@@ -77,26 +114,36 @@ export async function prepareEmDashRelease({
   const rootPackage = JSON.parse(await readFile(resolve(resolvedRoot, "package.json"), "utf8"));
   const pluginConfig = parseJsonc(await readFile(resolve(resolvedRoot, "emdash-plugin.jsonc"), "utf8"));
 
-  const builtPluginPath = resolve(resolvedRoot, "dist/plugin.mjs");
-  const builtManifestPath = resolve(resolvedRoot, "dist/manifest.json");
+  const normalizedDistDir = String(distDir || "dist").replace(/\/+$/, "");
+  const resolvedDistDir = await confinedPath(resolvedRoot, normalizedDistDir, { allowMissingTail: true });
+  const builtPluginRel = `${normalizedDistDir}/plugin.mjs`;
+  const builtManifestRel = `${normalizedDistDir}/manifest.json`;
 
-  const pluginStats = await stat(builtPluginPath).catch(() => null);
+  const builtPluginPath = await confinedPath(resolvedRoot, builtPluginRel, { expectFile: true }).catch((err) => {
+    // Preserve clear build-first message when the dist artifact simply hasn't been built yet,
+    // while failing closed on path escapes / symlinks.
+    const candidate = resolve(resolvedRoot, builtPluginRel);
+    if (!candidate.startsWith(`${resolvedDistDir}/`) && candidate !== resolvedDistDir) throw err;
+    return null;
+  });
+  const pluginStats = builtPluginPath ? await stat(builtPluginPath).catch(() => null) : null;
   if (!pluginStats?.isFile()) {
     throw new Error(
-      "Missing dist/plugin.mjs. Run the package build before preparing the EmDash Registry release bundle.",
+      `Missing ${builtPluginRel}. Run the package build before preparing the EmDash Registry release bundle.`,
     );
   }
   if (pluginStats.size >= maxPluginBytes) {
     throw new Error(
-      `dist/plugin.mjs is ${pluginStats.size} bytes, which exceeds the ${maxPluginBytes}-byte EmDash Registry limit.`,
+      `${builtPluginRel} is ${pluginStats.size} bytes, which exceeds the ${maxPluginBytes}-byte EmDash Registry limit.`,
     );
   }
   if (reserveBudgetBytes !== null && pluginStats.size > reserveBudgetBytes) {
     throw new Error(
-      `dist/plugin.mjs is ${pluginStats.size} bytes, which exceeds the configured ${reserveBudgetBytes}-byte release reserve budget.`,
+      `${builtPluginRel} is ${pluginStats.size} bytes, which exceeds the configured ${reserveBudgetBytes}-byte release reserve budget.`,
     );
   }
 
+  const builtManifestPath = await confinedPath(resolvedRoot, builtManifestRel, { expectFile: true });
   const builtManifest = JSON.parse(await readFile(builtManifestPath, "utf8"));
   const releaseVersion = (requestedVersion || rootPackage.version || "").trim();
   const parsed = parseSemver(releaseVersion);
@@ -191,6 +238,8 @@ export async function prepareEmDashRelease({
       await copyFile(builtPluginPath, join(tempDir, "src/plugin.ts"));
     }
 
+    const declaredManifestFiles = collectDeclaredManifestFiles(pluginConfig);
+    await copyConfinedFiles(resolvedRoot, tempDir, declaredManifestFiles);
     const hasListingDocs = await copyOptionalDirectory(resolvedRoot, tempDir, "docs/registry-listing", requireListingDocs);
     const hasListingAssets = await copyOptionalDirectory(resolvedRoot, tempDir, "assets/listing", false);
 
@@ -248,6 +297,7 @@ export async function prepareEmDashRelease({
 
     await rm(releaseDir, { recursive: true, force: true });
     await mkdir(releaseDir, { recursive: true });
+    await copyConfinedFiles(tempDir, releaseDir, declaredManifestFiles);
     if (hasListingDocs) {
       await copyOptionalDirectory(tempDir, releaseDir, "docs/registry-listing", true);
     }
@@ -315,6 +365,7 @@ function parseArgs(argv) {
   const options = {
     rootDir: process.cwd(),
     outDir: ".emdash-release",
+    distDir: "dist",
     version: undefined,
     slug: undefined,
     betaSlug: undefined,
@@ -338,6 +389,7 @@ function parseArgs(argv) {
     };
     if (arg === "--root-dir") options.rootDir = next();
     else if (arg === "--out-dir") options.outDir = next();
+    else if (arg === "--dist-dir") options.distDir = next();
     else if (arg === "--version") options.version = next();
     else if (arg === "--slug") options.slug = next();
     else if (arg === "--beta-slug") options.betaSlug = next();
