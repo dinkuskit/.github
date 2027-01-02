@@ -23,9 +23,9 @@ two release tiers declared in [`release-graph.json`](../release-graph.json):
 
 | Path | Role |
 | --- | --- |
-| [`release-graph.json`](../release-graph.json) | Single reviewed release-graph manifest (tiers, subdirectories, package managers (`npm`/`pnpm`), optional build/verify scripts, beta-tag opt-in, slugs, channels, accepted signer workflows, dependency edges). |
+| [`release-graph.json`](../release-graph.json) | Single reviewed release-graph manifest (tiers, subdirectories, `emdash.distDir` / `emdash.buildScript` / `emdash.testScript`, `installIgnoreScripts`, package managers (`npm`/`pnpm`), optional build/verify scripts, beta-tag opt-in, slugs, channels, accepted signer workflows, optional Tier 1 `postRelease` hooks, dependency edges). |
 | [`scripts/release/manifest.mjs`](../scripts/release/manifest.mjs) | Hashing (`sha256`, `sha512` SRI, multihash), JSONC parsing, SemVer comparison, path confinement, and **pre-attestation byte verification**. |
-| [`scripts/release/prepare-emdash-release.mjs`](../scripts/release/prepare-emdash-release.mjs) | Isolated EmDash bundle preparation with optional listing media, MCP metadata restoration, version-sync checks, and pilot size reserve budgets. |
+| [`scripts/release/prepare-emdash-release.mjs`](../scripts/release/prepare-emdash-release.mjs) | Isolated EmDash bundle preparation supporting configurable `--dist-dir` (e.g. `dist/sandbox`), generic `confinedPath` staging of all declared `sections.*.file` and `release.artifacts.*` listing files, MCP metadata restoration, version-sync checks, and pilot size reserve budgets. |
 | [`scripts/release/registry-release-media.mjs`](../scripts/release/registry-release-media.mjs) | Symlink-safe validation and staging for optional listing images (`icon`, `banner`, `screenshots`) plus canonical media-manifest SHA-256 digesting. |
 | [`scripts/release/verify-registry-release.mjs`](../scripts/release/verify-registry-release.mjs) | PDS release record and blob verifier with hardened byte-accurate PAX `x`/`g` parsing, optional remote attestation gating before tar fallback, and beta-to-stable payload diff verification. |
 | [`scripts/release/channel-probe.mjs`](../scripts/release/channel-probe.mjs) | 5-state fail-closed channel probe (`absent`, `pending_approval`, `matching`, `mismatched`, `unknown`) for EmDash and npm. |

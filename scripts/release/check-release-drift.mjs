@@ -5,11 +5,29 @@ import { fileURLToPath } from "node:url";
 const TOOLKIT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const FULL_SHA_RE = /^[0-9a-f]{40}$/;
 const SCRIPT_NAME_RE = /^[A-Za-z0-9:_-]+$/;
+const RELATIVE_DIR_RE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
+const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
 const DEFAULT_APP_TOKEN_SHA = "64ab729a6294000f5aa4a4bc0b73d1f32bc45510";
 
 function validateOptionalScriptName(value, fieldName, repository) {
   if (value === "" || value === undefined || value === null) return "";
   if (typeof value !== "string" || !SCRIPT_NAME_RE.test(value)) {
+    throw new Error(`Invalid ${fieldName} "${String(value)}" for "${repository}"`);
+  }
+  return value;
+}
+
+function validateRelativeDir(value, fieldName, repository) {
+  if (value === "" || value === undefined || value === null) return "dist";
+  if (typeof value !== "string" || !RELATIVE_DIR_RE.test(value) || value.split("/").includes("..")) {
+    throw new Error(`Invalid ${fieldName} "${String(value)}" for "${repository}"`);
+  }
+  return value;
+}
+
+function validateOptionalSlug(value, fieldName, repository) {
+  if (value === "" || value === undefined || value === null) return "";
+  if (typeof value !== "string" || !SLUG_RE.test(value)) {
     throw new Error(`Invalid ${fieldName} "${String(value)}" for "${repository}"`);
   }
   return value;
@@ -95,6 +113,17 @@ export async function renderCanonicalReleaseWorkflow({
     "emdash.testScript",
     repository,
   );
+  const emdashDistDir = validateRelativeDir(repoConfig.emdash?.distDir, "emdash.distDir", repository);
+  const installIgnoreScripts = repoConfig.installIgnoreScripts !== false;
+  const npmInstallCmd = installIgnoreScripts
+    ? "npm ci --ignore-scripts --no-audit --no-fund"
+    : "npm ci --no-audit --no-fund";
+  const postReleasePlayground = Boolean(repoConfig.postRelease?.playgroundPlugins);
+  const postReleaseDocsPlugin = validateOptionalSlug(
+    repoConfig.postRelease?.websiteDocsPlugin,
+    "postRelease.websiteDocsPlugin",
+    repository,
+  );
   const nodeVersionFile = repoConfig.nodeVersionFile || graph.defaultNodeVersionFile || ".nvmrc";
   const retentionDays = String(graph.artifactRetentionDays || 14);
   const publisherDid = repoConfig.emdash?.publisherDid || graph.defaultPublisherDid;
@@ -178,7 +207,7 @@ export async function renderCanonicalReleaseWorkflow({
       "",
       "      - name: Install dependencies",
       `        working-directory: ${pluginDir}`,
-      "        run: npm ci --ignore-scripts --no-audit --no-fund",
+      `        run: ${npmInstallCmd}`,
       "",
       "      - name: Build and verify package",
       `        working-directory: ${pluginDir}`,
@@ -272,6 +301,7 @@ export async function renderCanonicalReleaseWorkflow({
   let emdashPublishJob = "";
   if (hasEmDash) {
     const em = repoConfig.emdash;
+    const distDirLine = emdashDistDir !== "dist" ? `          dist-dir: ${emdashDistDir}\n` : "";
     const betaSlugLine = em.betaSlug ? `          beta-slug: ${em.betaSlug}\n` : "";
     const betaNameLine = em.betaName ? `          beta-name: "${em.betaName}"\n` : "";
     const reserveLine = em.reserveBudgetBytes
@@ -336,7 +366,7 @@ export async function renderCanonicalReleaseWorkflow({
       "",
       "      - name: Install dependencies",
       `        working-directory: ${pluginDir}`,
-      "        run: npm ci --ignore-scripts --no-audit --no-fund",
+      `        run: ${npmInstallCmd}`,
       "",
       "      - name: Build and verify package",
       `        working-directory: ${pluginDir}`,
@@ -347,6 +377,7 @@ export async function renderCanonicalReleaseWorkflow({
       `        uses: dinkuskit/.github/.github/actions/emdash-pack@${toolkitSha}`,
       "        with:",
       `          working-directory: ${pluginDir}`,
+      distDirLine.trimEnd(),
       `          slug: ${em.stableSlug}`,
       betaSlugLine.trimEnd(),
       `          plugin-name: "${em.stableName}"`,
@@ -509,6 +540,97 @@ export async function renderCanonicalReleaseWorkflow({
     ].join("\n");
   }
 
+  let tier1PostReleaseJobs = "";
+  if (isTier1 && hasEmDash && hasNpm && (postReleasePlayground || postReleaseDocsPlugin)) {
+    const stableGateIf =
+      "    if: needs.pack-emdash.outputs.release_mode == 'stable' && (needs.publish-emdash.outputs.state == 'matching' || needs.publish-emdash.outputs.status == 'published') && (needs.publish-npm.outputs.status == 'published' || needs.publish-npm.outputs.status == 'already-published')";
+    const postJobs = [];
+    if (postReleasePlayground) {
+      postJobs.push(
+        [
+          "",
+          "  playground-plugins:",
+          "    name: Move the playground to this stable release",
+          "    needs: [pack-emdash, publish-emdash, publish-npm]",
+          stableGateIf,
+          "    runs-on: ubuntu-24.04",
+          "    timeout-minutes: 5",
+          "    permissions: {}",
+          "    steps:",
+          "      - name: Mint release GitHub App token for template-store",
+          "        id: app-token",
+          "        continue-on-error: true",
+          `        uses: actions/create-github-app-token@${appTokenSha} # v3.3.0`,
+          "        with:",
+          "          app-id: ${{ secrets.RELEASE_APP_ID }}",
+          "          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
+          "          owner: dinkuskit",
+          "          repositories: template-store",
+          "          permission-actions: write",
+          "",
+          "      - name: Press Update playground plugins in dinkuskit/template-store",
+          "        env:",
+          "          GH_TOKEN: ${{ steps.app-token.outputs.token }}",
+          `          RELEASE: ${repoConfig.emdash.stableSlug} \${{ needs.pack-emdash.outputs.version }}`,
+          "        run: |",
+          "          set -euo pipefail",
+          '          if [ -z "$GH_TOKEN" ] || ! gh workflow run update-playground-plugins.yml --repo dinkuskit/template-store --ref main; then',
+          '            echo "::warning title=Playground not moved::$RELEASE is published, but the release app could not press dinkuskit/template-store\'s Update playground plugins button. Press it by hand, and allow the release app on template-store."',
+          "            exit 0",
+          "          fi",
+          "          {",
+          '            echo "## Playground update started for $RELEASE"',
+          '            echo "A PR moving the playground to the latest stable releases opens in dinkuskit/template-store: https://github.com/dinkuskit/template-store/actions/workflows/update-playground-plugins.yml"',
+          '          } >> "$GITHUB_STEP_SUMMARY"',
+          "",
+        ].join("\n"),
+      );
+    }
+    if (postReleaseDocsPlugin) {
+      postJobs.push(
+        [
+          "",
+          "  website-docs:",
+          "    name: Publish the reference article to dinkuskit.com",
+          "    needs: [pack-emdash, publish-emdash, publish-npm]",
+          stableGateIf,
+          "    runs-on: ubuntu-24.04",
+          "    timeout-minutes: 5",
+          "    permissions: {}",
+          "    steps:",
+          "      - name: Mint release GitHub App token for dinkuskit",
+          "        id: app-token",
+          "        continue-on-error: true",
+          `        uses: actions/create-github-app-token@${appTokenSha} # v3.3.0`,
+          "        with:",
+          "          app-id: ${{ secrets.RELEASE_APP_ID }}",
+          "          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
+          "          owner: dinkuskit",
+          "          repositories: dinkuskit",
+          "          permission-actions: write",
+          "",
+          "      - name: Press Docs from a plugin release in dinkuskit/dinkuskit",
+          "        env:",
+          "          GH_TOKEN: ${{ steps.app-token.outputs.token }}",
+          `          DOCS_PLUGIN: ${postReleaseDocsPlugin}`,
+          "          TAG: v${{ needs.pack-emdash.outputs.version }}",
+          "        run: |",
+          "          set -euo pipefail",
+          '          if [ -z "$GH_TOKEN" ] || ! gh workflow run docs-plugin-release.yml --repo dinkuskit/dinkuskit --ref main -f plugin="$DOCS_PLUGIN" -f tag="$TAG"; then',
+          '            echo "::warning title=Docs not published::$DOCS_PLUGIN $TAG is published, but the release app could not press dinkuskit/dinkuskit\'s Docs from a plugin release button. Press it by hand with plugin $DOCS_PLUGIN and tag $TAG, and allow the release app on dinkuskit."',
+          "            exit 0",
+          "          fi",
+          "          {",
+          '            echo "## Reference article publishing for $DOCS_PLUGIN $TAG"',
+          '            echo "dinkuskit/dinkuskit copies docs/website/reference/${DOCS_PLUGIN}.md from $TAG and publishes it: https://github.com/dinkuskit/dinkuskit/actions/workflows/docs-plugin-release.yml"',
+          '          } >> "$GITHUB_STEP_SUMMARY"',
+          "",
+        ].join("\n"),
+      );
+    }
+    tier1PostReleaseJobs = postJobs.join("\n");
+  }
+
   const jobsBlock = [
     tier1OrchestrateJob,
     tier1PromoteJob,
@@ -517,6 +639,7 @@ export async function renderCanonicalReleaseWorkflow({
     npmMetaJob,
     npmPublishJob,
     tier1WaveEnqueueJob,
+    tier1PostReleaseJobs,
   ]
     .filter(Boolean)
     .join("\n")
