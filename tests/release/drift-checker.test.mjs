@@ -103,6 +103,16 @@ test("canonical template enforces read-only pack, clean-runner publish, canvas p
   assert.doesNotMatch(courierYml, /verify_script:/);
   assert.match(courierYml, /tags: \["v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+"\]/);
   assert.match(courierYml, /build_script: ""/);
+
+  // npm-only repo preserving beta-tag publishing (create) renders v*.*.* and ALLOW_BETA: "true"
+  const createYml = await renderCanonicalReleaseWorkflow({
+    repository: "dinkuskit/create",
+    toolkitSha: TOOLKIT_SHA,
+  });
+  assert.doesNotMatch(createYml, /pack-emdash:/);
+  assert.match(createYml, /tags: \["v\*\.\*\.\*"\]/);
+  assert.match(createYml, /ALLOW_BETA: "true"/);
+  assert.match(createYml, /build_script: build/);
 });
 
 test("checkReleaseDrift passes on clean canonical repo and fails closed on drift, unpinned refs, or banned scripts", async () => {

@@ -213,6 +213,7 @@
       "packageDirectory": ".",
       "npmPackage": "@dinkuskit/create",
       "buildScript": "build",
+      "allowBeta": true,
       "channels": ["npm"],
       "dependsOn": ["dinkuskit/template-store"]
     }
