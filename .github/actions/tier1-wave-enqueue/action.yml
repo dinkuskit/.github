@@ -1,0 +1,111 @@
+name: Enqueue verified Tier 1 beta into live-journeys wave worker
+description: >-
+  Verifies that a newly published Tier 1 beta tag matches the repository's
+  active reservation generation and has succeeded on both EmDash Registry and
+  npm, then dispatches lossless sync-reservation and enqueue intake runs to
+  dinkuskit/live-journeys wave-worker.yml.
+
+inputs:
+  repository:
+    description: Target repository in owner/repo form (defaults to github.repository).
+    required: false
+    default: ""
+  version:
+    description: Published beta SemVer (X.Y.Z-beta.N).
+    required: true
+  source-sha:
+    description: 40-character git commit SHA of the published beta tag.
+    required: true
+  bundle-sha256:
+    description: 64-character lowercase hex SHA-256 digest of the verified EmDash bundle.
+    required: true
+  emdash-verified:
+    description: Set to 'true' only when EmDash Registry publication reached matching/published.
+    required: true
+  npm-verified:
+    description: Set to 'true' only when npm publication succeeded (published or already-published).
+    required: true
+  live-journeys-token:
+    description: Fine-grained token with Actions:write on dinkuskit/live-journeys.
+    required: true
+  state-branch:
+    description: Orphan Git branch storing reservation state.
+    required: false
+    default: "release-reservation-state"
+  wave-repository:
+    description: Repository hosting the batched live-journeys wave worker.
+    required: false
+    default: "dinkuskit/live-journeys"
+  wave-workflow:
+    description: Workflow filename in wave-repository accepting intake actions.
+    required: false
+    default: "wave-worker.yml"
+
+outputs:
+  reservation-id:
+    description: Active reservation ID bound to this candidate.
+    value: ${{ steps.prepare.outputs.reservation-id }}
+  generation:
+    description: Active reservation generation bound to this candidate.
+    value: ${{ steps.prepare.outputs.generation }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare validated wave candidate payload from active reservation
+      id: prepare
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        TARGET_REPO: ${{ inputs.repository || github.repository }}
+        VERSION: ${{ inputs.version }}
+        SOURCE_SHA: ${{ inputs.source-sha }}
+        BUNDLE_SHA256: ${{ inputs.bundle-sha256 }}
+        EMDASH_VERIFIED: ${{ inputs.emdash-verified }}
+        NPM_VERIFIED: ${{ inputs.npm-verified }}
+        STATE_BRANCH: ${{ inputs.state-branch }}
+      run: |
+        set -euo pipefail
+        node "$ACTION_PATH/../../../scripts/release/tier1-orchestrator.mjs" prepare-wave-enqueue \
+          --repo-dir "$GITHUB_WORKSPACE" \
+          --repo "$TARGET_REPO" \
+          --version "$VERSION" \
+          --source-sha "$SOURCE_SHA" \
+          --bundle-sha256 "$BUNDLE_SHA256" \
+          --emdash-verified "$EMDASH_VERIFIED" \
+          --npm-verified "$NPM_VERIFIED" \
+          --state-branch "$STATE_BRANCH" \
+          --github-output "$GITHUB_OUTPUT"
+
+    - name: Dispatch lossless sync-reservation and enqueue intake runs to wave-worker
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.live-journeys-token }}
+        WAVE_REPO: ${{ inputs.wave-repository }}
+        WAVE_WORKFLOW: ${{ inputs.wave-workflow }}
+        SYNC_JSON: ${{ steps.prepare.outputs.sync-reservation-json }}
+        CANDIDATE_JSON: ${{ steps.prepare.outputs.enqueue-candidate-json }}
+        VERSION: ${{ inputs.version }}
+        RES_ID: ${{ steps.prepare.outputs.reservation-id }}
+        GENERATION: ${{ steps.prepare.outputs.generation }}
+      run: |
+        set -euo pipefail
+        if [ -z "$GH_TOKEN" ]; then
+          echo "::error title=Missing DINKUS_LIVE_JOURNEYS_TOKEN::Beta ${VERSION} is published on EmDash and npm, but DINKUS_LIVE_JOURNEYS_TOKEN is unset; enqueue manually into ${WAVE_REPO} ${WAVE_WORKFLOW}."
+          exit 1
+        fi
+        gh workflow run "$WAVE_WORKFLOW" \
+          --repo "$WAVE_REPO" \
+          --ref main \
+          -f action=sync-reservation \
+          -f payload_json="$SYNC_JSON"
+        gh workflow run "$WAVE_WORKFLOW" \
+          --repo "$WAVE_REPO" \
+          --ref main \
+          -f action=enqueue \
+          -f payload_json="$CANDIDATE_JSON"
+        {
+          echo "## Enqueued \`${VERSION}\` into \`${WAVE_REPO}\` wave queue"
+          echo "- Reservation: \`${RES_ID}\` (generation \`${GENERATION}\`)"
+          echo "- Channels verified: EmDash Registry + npm"
+        } >> "$GITHUB_STEP_SUMMARY"

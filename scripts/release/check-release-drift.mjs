@@ -4,6 +4,28 @@ import { fileURLToPath } from "node:url";
 
 const TOOLKIT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const FULL_SHA_RE = /^[0-9a-f]{40}$/;
+const SCRIPT_NAME_RE = /^[A-Za-z0-9:_-]+$/;
+const DEFAULT_APP_TOKEN_SHA = "64ab729a6294000f5aa4a4bc0b73d1f32bc45510";
+
+function validateOptionalScriptName(value, fieldName, repository) {
+  if (value === "" || value === undefined || value === null) return "";
+  if (typeof value !== "string" || !SCRIPT_NAME_RE.test(value)) {
+    throw new Error(`Invalid ${fieldName} "${String(value)}" for "${repository}"`);
+  }
+  return value;
+}
+
+function formatBuildAndVerifyCommand(buildScript, testScript) {
+  const parts = [];
+  if (buildScript) parts.push(`npm run ${buildScript}`);
+  if (testScript) {
+    parts.push(testScript === "test" ? "npm test" : `npm run ${testScript}`);
+  }
+  if (parts.length === 0) {
+    throw new Error("EmDash pack requires at least one of emdash.buildScript or emdash.testScript");
+  }
+  return parts.join(" && ");
+}
 
 // Legacy per-repo script copies banned once a repository migrates to the centralized toolkit.
 export const BANNED_LOCAL_SCRIPTS = Object.freeze([
@@ -30,8 +52,10 @@ export async function renderCanonicalReleaseWorkflow({
   toolkitSha,
   graphPath = join(TOOLKIT_ROOT, "release-graph.json"),
   templatePath = join(TOOLKIT_ROOT, "templates/release.yml.tmpl"),
+  tier1TemplatePath = join(TOOLKIT_ROOT, "templates/release-tier1.yml.tmpl"),
   checkoutSha = "9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0",
   setupNodeSha = "820762786026740c76f36085b0efc47a31fe5020",
+  appTokenSha = DEFAULT_APP_TOKEN_SHA,
 }) {
   if (!FULL_SHA_RE.test(String(toolkitSha || ""))) {
     throw new Error(`toolkitSha must be a full 40-character lowercase git SHA; got "${String(toolkitSha)}"`);
@@ -45,10 +69,11 @@ export async function renderCanonicalReleaseWorkflow({
     throw new Error(`Repository "${repository}" has no published release channels in release-graph.json`);
   }
 
+  const isTier1 = repoConfig.tier === "tier1";
   const hasEmDash = repoConfig.channels.includes("emdash");
   const hasNpm = repoConfig.channels.includes("npm");
   const supportsBeta =
-    repoConfig.tier === "tier1" ||
+    isTier1 ||
     Boolean(repoConfig.allowBeta) ||
     Boolean(repoConfig.emdash?.betaSlug);
   const tagGlob = supportsBeta ? '["v*.*.*"]' : '["v[0-9]+.[0-9]+.[0-9]+"]';
@@ -58,12 +83,177 @@ export async function renderCanonicalReleaseWorkflow({
   if (packageManager !== "npm" && packageManager !== "pnpm") {
     throw new Error(`Unsupported packageManager "${packageManager}" for "${repository}"`);
   }
-  const buildScript = repoConfig.buildScript ?? "build";
-  const verifyScript = repoConfig.verifyScript || "";
+  const buildScript = validateOptionalScriptName(repoConfig.buildScript ?? "build", "buildScript", repository);
+  const verifyScript = validateOptionalScriptName(repoConfig.verifyScript || "", "verifyScript", repository);
+  const emdashBuildScript = validateOptionalScriptName(
+    repoConfig.emdash?.buildScript !== undefined ? repoConfig.emdash.buildScript : buildScript,
+    "emdash.buildScript",
+    repository,
+  );
+  const emdashTestScript = validateOptionalScriptName(
+    repoConfig.emdash?.testScript !== undefined ? repoConfig.emdash.testScript : "test",
+    "emdash.testScript",
+    repository,
+  );
   const nodeVersionFile = repoConfig.nodeVersionFile || graph.defaultNodeVersionFile || ".nvmrc";
   const retentionDays = String(graph.artifactRetentionDays || 14);
   const publisherDid = repoConfig.emdash?.publisherDid || graph.defaultPublisherDid;
   const serviceUrl = repoConfig.emdash?.serviceUrl || graph.defaultEmDashServiceUrl;
+  const reservationBranch = repoConfig.reservationBranch || graph.defaultReservationBranch || "release-reservation-state";
+  const waveRepository = graph.defaultWaveRepository || "dinkuskit/live-journeys";
+  const waveWorkflow = graph.defaultWaveWorkflow || "wave-worker.yml";
+  const waveStateBranch = graph.defaultWaveStateBranch || "wave-queue-state";
+  const promotionEnvironment = repoConfig.promotionEnvironment || graph.defaultPromotionEnvironment || "release-promotion";
+
+  let tier1OrchestrateJob = "";
+  let tier1PromoteJob = "";
+  if (isTier1) {
+    const pkgJsonPath = pkgDir === "." ? "package.json" : `${pkgDir}/package.json`;
+    const cacheDepPath = pluginDir === "." ? "package-lock.json" : `${pluginDir}/package-lock.json`;
+    const buildAndVerifyCmd = formatBuildAndVerifyCommand(emdashBuildScript, emdashTestScript);
+
+    tier1OrchestrateJob = [
+      "  orchestrate:",
+      "    name: Reserve version on main merge or cut next beta",
+      "    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'cut-beta'))",
+      "    runs-on: ubuntu-24.04",
+      "    timeout-minutes: 30",
+      "    concurrency:",
+      "      group: release-reservation-${{ github.repository }}",
+      "      cancel-in-progress: false",
+      "    permissions:",
+      "      contents: read",
+      "    steps:",
+      "      - name: Checkout repository",
+      `        uses: actions/checkout@${checkoutSha} # v7.0.0`,
+      "        with:",
+      "          fetch-depth: 0",
+      "          persist-credentials: false",
+      "",
+      "      - name: Setup Node.js",
+      `        uses: actions/setup-node@${setupNodeSha} # v7.0.0`,
+      "        with:",
+      `          node-version-file: ${nodeVersionFile}`,
+      "          cache: npm",
+      `          cache-dependency-path: ${cacheDepPath}`,
+      "",
+      "      - name: Check whether push to main bumped package version",
+      "        id: check",
+      "        env:",
+      "          EVENT_NAME: ${{ github.event_name }}",
+      `          PKG_PATH: ${pkgJsonPath}`,
+      "        run: |",
+      "          set -euo pipefail",
+      '          if [ "$EVENT_NAME" != "push" ]; then',
+      '            echo "should_run=true" >> "$GITHUB_OUTPUT"',
+      "            exit 0",
+      "          fi",
+      '          CUR_VER="$(git show "HEAD:${PKG_PATH}" | node -e \'const p=JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(String(p.version || ""));\')"',
+      '          PREV_VER=""',
+      '          if git rev-parse --verify "HEAD~1^{commit}" >/dev/null 2>&1; then',
+      '            PREV_VER="$(git show "HEAD~1:${PKG_PATH}" 2>/dev/null | node -e \'const s=require("fs").readFileSync(0,"utf8"); if (s.trim()) { const p=JSON.parse(s); process.stdout.write(String(p.version || "")); }\' || true)"',
+      "          fi",
+      '          if [ -n "$CUR_VER" ] && [ "$CUR_VER" != "$PREV_VER" ]; then',
+      '            echo "should_run=true" >> "$GITHUB_OUTPUT"',
+      "          else",
+      '            echo "should_run=false" >> "$GITHUB_OUTPUT"',
+      "          fi",
+      "",
+      "      - name: Install dependencies",
+      "        if: steps.check.outputs.should_run == 'true'",
+      `        working-directory: ${pluginDir}`,
+      "        run: npm ci --ignore-scripts --no-audit --no-fund",
+      "",
+      "      - name: Build and verify package",
+      "        if: steps.check.outputs.should_run == 'true'",
+      `        working-directory: ${pluginDir}`,
+      `        run: ${buildAndVerifyCmd}`,
+      "",
+      "      - name: Mint release GitHub App token",
+      "        id: app-token",
+      "        if: steps.check.outputs.should_run == 'true'",
+      `        uses: actions/create-github-app-token@${appTokenSha} # v3.3.0`,
+      "        with:",
+      "          app-id: ${{ secrets.RELEASE_APP_ID }}",
+      "          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
+      "          permission-contents: write",
+      "",
+      "      - name: Run Tier 1 reservation and beta tagging",
+      "        if: steps.check.outputs.should_run == 'true'",
+      `        uses: dinkuskit/.github/.github/actions/tier1-orchestrate@${toolkitSha}`,
+      "        with:",
+      "          action: ${{ github.event_name == 'push' && 'reserve-on-merge' || 'cut-beta' }}",
+      "          release-token: ${{ steps.app-token.outputs.token }}",
+      "          live-journeys-token: ${{ secrets.DINKUS_LIVE_JOURNEYS_TOKEN }}",
+      "          beta-version: ${{ inputs.beta_version }}",
+      "          fix-commit: ${{ inputs.fix_commit }}",
+      "          reason: ${{ inputs.reason }}",
+      `          state-branch: ${reservationBranch}`,
+      `          wave-repository: ${waveRepository}`,
+      `          wave-workflow: ${waveWorkflow}`,
+      "",
+    ].join("\n");
+
+    tier1PromoteJob = [
+      "  promote:",
+      "    name: Promote verified beta to stable tag or abandon reservation",
+      "    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.action == 'promote' || inputs.action == 'abandon')",
+      "    runs-on: ubuntu-24.04",
+      "    timeout-minutes: 15",
+      `    environment: ${promotionEnvironment}`,
+      "    concurrency:",
+      "      group: release-reservation-${{ github.repository }}",
+      "      cancel-in-progress: false",
+      "    permissions:",
+      "      contents: read",
+      "    steps:",
+      "      - name: Checkout repository",
+      `        uses: actions/checkout@${checkoutSha} # v7.0.0`,
+      "        with:",
+      "          fetch-depth: 0",
+      "          persist-credentials: false",
+      "",
+      "      - name: Setup Node.js",
+      `        uses: actions/setup-node@${setupNodeSha} # v7.0.0`,
+      "        with:",
+      `          node-version-file: ${nodeVersionFile}`,
+      "",
+      "      - name: Mint release GitHub App token",
+      "        id: app-token",
+      `        uses: actions/create-github-app-token@${appTokenSha} # v3.3.0`,
+      "        with:",
+      "          app-id: ${{ secrets.RELEASE_APP_ID }}",
+      "          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
+      "          permission-contents: write",
+      "",
+      "      - name: Verify attested wave receipt, generation lock, and push stable tag",
+      "        if: inputs.action == 'promote'",
+      `        uses: dinkuskit/.github/.github/actions/tier1-promote@${toolkitSha}`,
+      "        with:",
+      "          beta-version: ${{ inputs.beta_version }}",
+      "          wave-id: ${{ inputs.wave_id }}",
+      "          release-token: ${{ steps.app-token.outputs.token }}",
+      "          live-journeys-token: ${{ secrets.DINKUS_LIVE_JOURNEYS_TOKEN }}",
+      `          state-branch: ${reservationBranch}`,
+      `          wave-repository: ${waveRepository}`,
+      `          wave-workflow: ${waveWorkflow}`,
+      `          wave-state-branch: ${waveStateBranch}`,
+      "",
+      "      - name: Abandon active reservation with tombstone",
+      "        if: inputs.action == 'abandon'",
+      `        uses: dinkuskit/.github/.github/actions/tier1-orchestrate@${toolkitSha}`,
+      "        with:",
+      "          action: abandon",
+      "          release-token: ${{ steps.app-token.outputs.token }}",
+      "          live-journeys-token: ${{ secrets.DINKUS_LIVE_JOURNEYS_TOKEN }}",
+      "          reviewed-pr: ${{ inputs.reviewed_pr }}",
+      "          reason: ${{ inputs.reason }}",
+      `          state-branch: ${reservationBranch}`,
+      `          wave-repository: ${waveRepository}`,
+      `          wave-workflow: ${waveWorkflow}`,
+      "",
+    ].join("\n");
+  }
 
   let emdashPackJob = "";
   let emdashPublishJob = "";
@@ -74,10 +264,15 @@ export async function renderCanonicalReleaseWorkflow({
     const reserveLine = em.reserveBudgetBytes
       ? `          reserve-budget-bytes: "${em.reserveBudgetBytes}"\n`
       : "";
+    const packIf = isTier1
+      ? "    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'retry-publish'))"
+      : "    if: startsWith(github.ref, 'refs/tags/v')";
+    const buildAndVerifyCmd = formatBuildAndVerifyCommand(emdashBuildScript, emdashTestScript);
+
     emdashPackJob = [
       "  pack-emdash:",
       `    name: Build, test, and pack ${em.stableSlug} EmDash bundle`,
-      "    if: startsWith(github.ref, 'refs/tags/v')",
+      packIf,
       "    runs-on: ubuntu-24.04",
       "    timeout-minutes: 20",
       "    permissions:",
@@ -132,7 +327,7 @@ export async function renderCanonicalReleaseWorkflow({
       "",
       "      - name: Build and verify package",
       `        working-directory: ${pluginDir}`,
-      `        run: ${buildScript ? `npm run ${buildScript} && npm test` : "npm test"}`,
+      `        run: ${buildAndVerifyCmd}`,
       "",
       "      - name: Pack EmDash release bundle and emit custody digests",
       "        id: pack",
@@ -261,12 +456,61 @@ export async function renderCanonicalReleaseWorkflow({
       .join("\n");
   }
 
-  const jobsBlock = [emdashPackJob, emdashPublishJob, npmMetaJob, npmPublishJob]
+  let tier1WaveEnqueueJob = "";
+  if (isTier1 && hasEmDash && hasNpm) {
+    tier1WaveEnqueueJob = [
+      "",
+      "  enqueue-wave:",
+      `    name: Enqueue verified ${repoConfig.emdash.betaSlug} beta into live-journeys wave`,
+      "    needs: [pack-emdash, publish-emdash, publish-npm]",
+      "    if: needs.pack-emdash.outputs.release_mode == 'beta' && (needs.publish-emdash.outputs.state == 'matching' || needs.publish-emdash.outputs.status == 'published') && (needs.publish-npm.outputs.status == 'published' || needs.publish-npm.outputs.status == 'already-published')",
+      "    runs-on: ubuntu-24.04",
+      "    timeout-minutes: 10",
+      "    permissions:",
+      "      contents: read",
+      "    steps:",
+      "      - name: Checkout repository metadata",
+      `        uses: actions/checkout@${checkoutSha} # v7.0.0`,
+      "        with:",
+      "          fetch-depth: 1",
+      "          persist-credentials: false",
+      "",
+      "      - name: Setup Node.js",
+      `        uses: actions/setup-node@${setupNodeSha} # v7.0.0`,
+      "        with:",
+      `          node-version-file: ${nodeVersionFile}`,
+      "",
+      "      - name: Enqueue dual-channel verified beta into live-journeys wave queue",
+      `        uses: dinkuskit/.github/.github/actions/tier1-wave-enqueue@${toolkitSha}`,
+      "        with:",
+      "          version: ${{ needs.pack-emdash.outputs.version }}",
+      "          source-sha: ${{ github.sha }}",
+      "          bundle-sha256: ${{ needs.pack-emdash.outputs.bundle_sha256 }}",
+      '          emdash-verified: "true"',
+      '          npm-verified: "true"',
+      "          live-journeys-token: ${{ secrets.DINKUS_LIVE_JOURNEYS_TOKEN }}",
+      `          state-branch: ${reservationBranch}`,
+      `          wave-repository: ${waveRepository}`,
+      `          wave-workflow: ${waveWorkflow}`,
+      "",
+    ].join("\n");
+  }
+
+  const jobsBlock = [
+    tier1OrchestrateJob,
+    tier1PromoteJob,
+    emdashPackJob,
+    emdashPublishJob,
+    npmMetaJob,
+    npmPublishJob,
+    tier1WaveEnqueueJob,
+  ]
     .filter(Boolean)
     .join("\n")
     .trimEnd();
 
-  const template = await readFile(templatePath, "utf8");
+  const resolvedTemplatePath = isTier1 ? tier1TemplatePath : templatePath;
+  const template = await readFile(resolvedTemplatePath, "utf8");
   return template
     .replaceAll("{{REPOSITORY}}", repository)
     .replaceAll("{{TIER}}", repoConfig.tier)

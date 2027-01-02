@@ -35,6 +35,11 @@
       "repository": "pnpm/action-setup",
       "sha": "b906affcce14559ad1aafd4ab0e942779e9f58b1",
       "review": "https://github.com/dinkuskit/host/blob/b225b0200c230d75c6dc3376a470621360fbbd41/.github/workflows/release.yml"
+    },
+    {
+      "repository": "actions/create-github-app-token",
+      "sha": "64ab729a6294000f5aa4a4bc0b73d1f32bc45510",
+      "review": "https://github.com/dinkuskit/inventory/blob/19f38224a1bd293cb8e52b333edf1d2b848882f8/.github/workflows/release.yml"
     }
   ]
 }

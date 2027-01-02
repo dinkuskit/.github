@@ -1,9 +1,117 @@
-import { compareSemver, parseSemver } from "./manifest.mjs";
+import { compareSemver, computeSha256Hex, parseSemver } from "./manifest.mjs";
 
 const FULL_SHA_RE = /^[0-9a-f]{40}$/;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
+const WAVE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+export const WAVE_RECEIPT_SCHEMA = 1;
+export const WAVE_RECEIPT_KIND = "dinkuskit-live-journeys-wave-receipt";
+
+export function isValidWaveId(waveId) {
+  return typeof waveId === "string" && WAVE_ID_RE.test(waveId) && !waveId.includes("..");
+}
+
+export function canonicalJson(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((v) => canonicalJson(v)).join(",")}]`;
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(",")}}`;
+}
+
+export function computeWaveManifestDigest(waveReceiptOrPlan) {
+  const manifest = {
+    schema: WAVE_RECEIPT_SCHEMA,
+    waveId: waveReceiptOrPlan?.waveId ?? "",
+    mode: waveReceiptOrPlan?.mode ?? "",
+    members: (waveReceiptOrPlan?.members ?? []).map((m) => ({
+      slug: m.slug,
+      repository: m.repository,
+      version: m.version,
+      targetVersion: m.targetVersion,
+      reservationId: m.reservationId,
+      generation: m.generation,
+      sourceSha: m.sourceSha,
+      bundleSha256: m.bundleSha256,
+    })),
+  };
+  return computeSha256Hex(Buffer.from(canonicalJson(manifest), "utf8"));
+}
+
+export function computeWaveReceiptDigest(receipt) {
+  const { receiptSha256: _ignored, ...rest } = receipt;
+  return computeSha256Hex(Buffer.from(canonicalJson(rest), "utf8"));
+}
+
+/**
+ * Verifies the cryptographic self-consistency and D11 invariants of a
+ * `dinkuskit/live-journeys` `wave-receipt.json` document.
+ */
+export function verifyWaveReceiptIntegrity(
+  waveReceipt,
+  { expectedSuiteRepository = "dinkuskit/live-journeys", requireSuiteSha = true } = {},
+) {
+  const reasons = [];
+  if (!waveReceipt || typeof waveReceipt !== "object") {
+    return { ok: false, reasons: ["wave receipt is not an object"] };
+  }
+  if (waveReceipt.schema !== WAVE_RECEIPT_SCHEMA) {
+    reasons.push(`unexpected wave receipt schema ${String(waveReceipt.schema)}`);
+  }
+  if (waveReceipt.kind !== WAVE_RECEIPT_KIND) {
+    reasons.push(`unexpected wave receipt kind "${String(waveReceipt.kind)}"`);
+  }
+  if (!isValidWaveId(waveReceipt.waveId)) {
+    reasons.push(`invalid waveId "${String(waveReceipt.waveId)}"`);
+  }
+  if (waveReceipt.outcome !== "pass") {
+    reasons.push(`wave receipt outcome is "${String(waveReceipt.outcome)}", expected "pass"`);
+  }
+  if (!SHA256_RE.test(String(waveReceipt.manifestDigestSha256 || ""))) {
+    reasons.push("missing or invalid manifestDigestSha256");
+  } else {
+    const computedManifest = computeWaveManifestDigest(waveReceipt);
+    if (computedManifest !== waveReceipt.manifestDigestSha256) {
+      reasons.push(
+        `manifestDigestSha256 mismatch (computed ${computedManifest}, got ${waveReceipt.manifestDigestSha256})`,
+      );
+    }
+  }
+  if (!SHA256_RE.test(String(waveReceipt.receiptSha256 || ""))) {
+    reasons.push("missing or invalid receiptSha256");
+  } else {
+    const computedReceipt = computeWaveReceiptDigest(waveReceipt);
+    if (computedReceipt !== waveReceipt.receiptSha256) {
+      reasons.push(
+        `receiptSha256 mismatch (computed ${computedReceipt}, got ${waveReceipt.receiptSha256})`,
+      );
+    }
+  }
+  if (waveReceipt.suite?.repository !== expectedSuiteRepository) {
+    reasons.push(
+      `suite repository "${String(waveReceipt.suite?.repository)}" != "${expectedSuiteRepository}"`,
+    );
+  }
+  if (requireSuiteSha && !FULL_SHA_RE.test(String(waveReceipt.suite?.revision || ""))) {
+    reasons.push("suite revision must be a 40-hex commit SHA");
+  }
+  if (!Array.isArray(waveReceipt.members) || waveReceipt.members.length === 0) {
+    reasons.push("wave receipt has no members");
+  } else {
+    for (const member of waveReceipt.members) {
+      if (member.verifiedExactMatch !== true || member.inventoryAfter !== member.version) {
+        reasons.push(`wave member "${String(member.slug)}" did not verify exact store inventory match`);
+      }
+    }
+  }
+  for (const pinned of waveReceipt.pinnedBaselines ?? []) {
+    if (pinned.untouched !== true) {
+      reasons.push(`pinned baseline "${String(pinned.slug)}" was mutated during wave execution`);
+    }
+  }
+  return { ok: reasons.length === 0, reasons };
+}
 
 export const RESERVATION_STATUS = Object.freeze({
   ACTIVE: "active",
@@ -219,6 +327,8 @@ export function verifyPromotionEligibility({
   candidateSha,
   candidateDigestSha256,
   waveReceipt,
+  requireFullReceiptIntegrity = false,
+  expectedSuiteRepository = "dinkuskit/live-journeys",
 }) {
   const reasons = [];
   if (!reservation || typeof reservation !== "object") {
@@ -263,6 +373,19 @@ export function verifyPromotionEligibility({
       code: "RECEIPT_OUTCOME_NOT_PASS",
       reasons: [`wave receipt outcome is "${String(waveReceipt.outcome)}", expected "pass"`],
     };
+  }
+  if (requireFullReceiptIntegrity) {
+    const integrity = verifyWaveReceiptIntegrity(waveReceipt, {
+      expectedSuiteRepository,
+      requireSuiteSha: true,
+    });
+    if (!integrity.ok) {
+      return {
+        ok: false,
+        code: "INVALID_WAVE_RECEIPT",
+        reasons: integrity.reasons,
+      };
+    }
   }
   const member = Array.isArray(waveReceipt.members)
     ? waveReceipt.members.find((m) => m.slug === candidateSlug)
@@ -309,6 +432,116 @@ export function verifyPromotionEligibility({
     generation: reservation.generation,
     reasons: [],
   };
+}
+
+export function promoteReservation(
+  reservation,
+  { waveId, waveRunId = null, candidateSlug, stableTag, promotedSha, now = new Date().toISOString() },
+) {
+  if (!reservation || reservation.status !== RESERVATION_STATUS.ACTIVE) {
+    throw new Error(`Cannot promote reservation in state "${reservation?.status}"`);
+  }
+  const expectedTag = `v${reservation.version}`;
+  if (stableTag !== expectedTag) {
+    throw new Error(`Stable tag "${String(stableTag)}" does not match reservation "${expectedTag}"`);
+  }
+  if (!FULL_SHA_RE.test(String(promotedSha || "")) || promotedSha !== reservation.activeCandidate.sha) {
+    throw new Error(
+      `Promoted SHA "${String(promotedSha)}" does not match active candidate SHA "${reservation.activeCandidate.sha}"`,
+    );
+  }
+  if (!isValidWaveId(waveId)) {
+    throw new Error(`Promoting a reservation requires a valid waveId; got "${String(waveId)}"`);
+  }
+  const promoted = {
+    ...reservation,
+    status: RESERVATION_STATUS.PROMOTED,
+    promotedTag: stableTag,
+    promotedSha,
+    promotedByWaveId: waveId,
+    promotedByWaveRunId: waveRunId ? String(waveRunId) : null,
+    promotedAt: now,
+    updatedAt: now,
+  };
+  const tombstone = createTombstoneRecord({
+    repository: reservation.repository,
+    slug: candidateSlug || null,
+    version: reservation.activeCandidate.version,
+    targetVersion: reservation.version,
+    reservationId: reservation.reservationId,
+    generation: reservation.generation,
+    status: TOMBSTONE_STATUS.PROMOTED,
+    reason: `promoted to ${stableTag} via wave ${waveId}`,
+    waveRunId: waveRunId ? String(waveRunId) : null,
+    now,
+  });
+  return { reservation: promoted, tombstone };
+}
+
+/**
+ * Formats a reservation into the exact `sync-reservation` payload map expected by
+ * `dinkuskit/live-journeys` `wave-worker.yml`.
+ */
+export function buildWaveSyncReservationPayload(reservation) {
+  if (!reservation || !REPO_RE.test(String(reservation.repository || ""))) {
+    throw new Error("Invalid reservation for wave sync payload");
+  }
+  return {
+    [reservation.repository]: {
+      schema: 1,
+      reservationId: reservation.reservationId,
+      repository: reservation.repository,
+      version: reservation.version,
+      reservationSha: reservation.reservationSha,
+      status: reservation.status,
+      generation: reservation.generation,
+      updatedAt: reservation.updatedAt,
+    },
+  };
+}
+
+/**
+ * Builds and validates the exact `enqueue` candidate record expected by
+ * `dinkuskit/live-journeys` `wave-worker.yml`, refusing enrollment unless both
+ * EmDash and npm channels are verified and the beta matches the active generation.
+ */
+export function buildWaveEnqueueCandidatePayload({
+  reservation,
+  slug,
+  version,
+  sourceSha,
+  bundleSha256,
+  emdashVerified = false,
+  npmVerified = false,
+}) {
+  if (!reservation || reservation.status !== RESERVATION_STATUS.ACTIVE) {
+    throw new Error(`Cannot enqueue wave candidate for non-active reservation (${String(reservation?.status)})`);
+  }
+  if (reservation.activeCandidate?.version !== version || reservation.activeCandidate?.sha !== sourceSha) {
+    throw new Error(
+      `Refusing stale beta enrollment: active candidate is ${reservation.activeCandidate?.version}@${reservation.activeCandidate?.sha}, got ${String(version)}@${String(sourceSha)}`,
+    );
+  }
+  const record = {
+    schema: 1,
+    slug,
+    repository: reservation.repository,
+    version,
+    targetVersion: reservation.version,
+    reservationId: reservation.reservationId,
+    generation: reservation.generation,
+    sourceSha,
+    bundleSha256,
+    channelsVerified: {
+      emdash: emdashVerified === true,
+      npm: npmVerified === true,
+    },
+  };
+  const valid = validateCandidateRecord(record);
+  if (!valid.ok) {
+    throw new Error(`Invalid wave candidate record: ${valid.errors.join("; ")}`);
+  }
+  return record;
 }
 
 export function abandonReservation(reservation, { reviewedPr, reason, now = new Date().toISOString() }) {

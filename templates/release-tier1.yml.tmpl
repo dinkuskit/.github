@@ -1,0 +1,55 @@
+# Managed by dinkuskit/.github canonical release template.
+# Repository: {{REPOSITORY}} (tier: {{TIER}}, toolkit: {{TOOLKIT_SHA}})
+# Do not copy release scripts locally; update via reviewed toolkit pin bumps.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: {{TAG_GLOB}}
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "On main: cut-beta, promote, or abandon. On a v* tag: retry-publish."
+        required: true
+        default: cut-beta
+        type: choice
+        options:
+          - cut-beta
+          - promote
+          - abandon
+          - retry-publish
+      beta_version:
+        description: "cut-beta: optional explicit X.Y.Z-beta.N; promote: verified X.Y.Z-beta.N"
+        required: false
+        default: ""
+        type: string
+      fix_commit:
+        description: "cut-beta: optional merged main commit SHA for on-demand release/X.Y.Z cherry-pick"
+        required: false
+        default: ""
+        type: string
+      wave_id:
+        description: "promote: passing dinkuskit/live-journeys wave ID with attested receipt"
+        required: false
+        default: ""
+        type: string
+      reviewed_pr:
+        description: "abandon: reviewed PR URL authorizing reservation abandonment"
+        required: false
+        default: ""
+        type: string
+      reason:
+        description: "cut-beta / abandon: brief operator reason"
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+{{JOBS}}

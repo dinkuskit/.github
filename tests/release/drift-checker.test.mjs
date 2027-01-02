@@ -46,13 +46,38 @@ test("canonical template enforces read-only pack, clean-runner publish, canvas p
   assert.doesNotMatch(publishEmDashSection, /actions\/checkout/);
   assert.match(publishEmDashSection, /expected-bundle-sha256:/);
 
-  // Canvas uses `plugin` working-directory for EmDash packing while keeping root npm publish
+  // Canvas uses `plugin` working-directory with distinct emdash.buildScript/testScript while root npm publish has empty build_script
   const canvasYml = await renderCanonicalReleaseWorkflow({
     repository: "dinkuskit/canvas",
     toolkitSha: TOOLKIT_SHA,
   });
   assert.match(canvasYml, /working-directory: plugin/);
   assert.match(canvasYml, /cache-dependency-path: plugin\/package-lock\.json/);
+  assert.match(canvasYml, /run: npm run build && npm run typecheck/);
+  const canvasNpmSection = canvasYml.split("  publish-npm:")[1];
+  assert.match(canvasNpmSection, /build_script: ""/);
+  assert.match(canvasNpmSection, /working_directory: \./);
+
+  // Tier 1 (inventory, commerce, payments, ship) renders trunk orchestration, promotion gate, clean-runner publish, blank-env npm, and wave enqueue
+  const inventoryYml = await renderCanonicalReleaseWorkflow({
+    repository: "dinkuskit/inventory",
+    toolkitSha: TOOLKIT_SHA,
+  });
+  assert.match(inventoryYml, /branches: \[main\]/);
+  assert.match(inventoryYml, /orchestrate:/);
+  assert.match(inventoryYml, /tier1-orchestrate@/);
+  assert.match(inventoryYml, /promote:/);
+  assert.match(inventoryYml, /environment: release-promotion/);
+  assert.match(inventoryYml, /tier1-promote@/);
+  assert.match(inventoryYml, /enqueue-wave:/);
+  assert.match(inventoryYml, /tier1-wave-enqueue@/);
+  // publish-npm MUST keep blank environment for npm OIDC Trusted Publishing
+  const inventoryNpmSection = inventoryYml.split("  publish-npm:")[1].split("  enqueue-wave:")[0];
+  assert.doesNotMatch(inventoryNpmSection, /environment:/);
+  // enqueue-wave MUST wait for both publish-emdash AND publish-npm
+  const inventoryWaveSection = inventoryYml.split("  enqueue-wave:")[1];
+  assert.match(inventoryWaveSection, /needs: \[pack-emdash, publish-emdash, publish-npm\]/);
+  assert.match(inventoryWaveSection, /needs\.publish-npm\.outputs\.status == 'published'/);
 
   // npm-only pnpm repo (host) has no EmDash pack/publish jobs and passes pnpm + verify_script + beta tags
   const hostYml = await renderCanonicalReleaseWorkflow({
@@ -142,13 +167,65 @@ test("rendered canonical workflows pass actionlint syntax validation when action
   const tmp = await mkdtemp(join(tmpdir(), "actionlint-render-"));
   try {
     await mkdir(join(tmp, ".github/workflows"), { recursive: true });
-    for (const repo of ["dinkuskit/commerce", "dinkuskit/coupons", "dinkuskit/canvas", "dinkuskit/courier", "dinkuskit/host"]) {
+    for (const repo of [
+      "dinkuskit/commerce",
+      "dinkuskit/payments",
+      "dinkuskit/inventory",
+      "dinkuskit/ship",
+      "dinkuskit/coupons",
+      "dinkuskit/canvas",
+      "dinkuskit/courier",
+      "dinkuskit/host",
+      "dinkuskit/create",
+    ]) {
       const yml = await renderCanonicalReleaseWorkflow({ repository: repo, toolkitSha: TOOLKIT_SHA });
       const filename = `${repo.replace("/", "__")}.yml`;
       const wfPath = join(tmp, ".github/workflows", filename);
       await writeFile(wfPath, yml, "utf8");
       execFileSync(actionlintBin, [wfPath], { stdio: "pipe" });
     }
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("renderCanonicalReleaseWorkflow fails closed on unsafe emdash.testScript or emdash.buildScript", async () => {
+  const tmp = await mkdtemp(join(tmpdir(), "bad-script-graph-"));
+  try {
+    const graphPath = join(tmp, "release-graph.json");
+    await writeFile(
+      graphPath,
+      JSON.stringify({
+        schema: 1,
+        defaultPublisherDid: "did:plc:ekk4pjmkh3k3ql2kfoex3qt4",
+        defaultEmDashServiceUrl: "https://releases.emdashcms.com",
+        repositories: {
+          "dinkuskit/example": {
+            tier: "tier2",
+            packageDirectory: ".",
+            npmPackage: "@dinkuskit/example",
+            buildScript: "",
+            channels: ["emdash", "npm"],
+            emdash: {
+              stableSlug: "dinkus-example",
+              stableName: "DinkusKit Example",
+              buildScript: "build",
+              testScript: "test; rm -rf /",
+            },
+          },
+        },
+      }),
+      "utf8",
+    );
+    await assert.rejects(
+      () =>
+        renderCanonicalReleaseWorkflow({
+          repository: "dinkuskit/example",
+          toolkitSha: TOOLKIT_SHA,
+          graphPath,
+        }),
+      /Invalid emdash\.testScript/,
+    );
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
