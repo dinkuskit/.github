@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -58,13 +58,25 @@ test("canonical template enforces read-only pack, clean-runner publish, canvas p
   assert.match(canvasNpmSection, /build_script: ""/);
   assert.match(canvasNpmSection, /working_directory: \./);
 
-  // Tier 1 (inventory, commerce, payments, ship) renders trunk orchestration, promotion gate, clean-runner publish, blank-env npm, and wave enqueue
+  // Tier 1 (inventory, commerce, payments, ship) renders lossless detect -> orchestrate, promotion gate, clean-runner publish, blank-env npm, and wave enqueue
   const inventoryYml = await renderCanonicalReleaseWorkflow({
     repository: "dinkuskit/inventory",
     toolkitSha: TOOLKIT_SHA,
   });
   assert.match(inventoryYml, /branches: \[main\]/);
-  assert.match(inventoryYml, /orchestrate:/);
+  // Push to main keys workflow concurrency on github.sha so rapid non-bump pushes never evict a Version PR
+  assert.match(
+    inventoryYml,
+    /group: release-\$\{\{ github\.repository \}\}-\$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && github\.sha \|\| github\.ref \}\}/,
+  );
+  assert.match(inventoryYml, /  detect:/);
+  const detectSection = inventoryYml.split("  detect:")[1].split("  orchestrate:")[0];
+  assert.match(detectSection, /fetch-depth: 2/);
+  assert.doesNotMatch(detectSection, /concurrency:/);
+  const orchestrateSection = inventoryYml.split("  orchestrate:")[1].split("  promote:")[0];
+  assert.match(orchestrateSection, /needs: \[detect\]/);
+  assert.match(orchestrateSection, /if: needs\.detect\.outputs\.should_run == 'true'/);
+  assert.match(orchestrateSection, /group: release-reservation-\$\{\{ github\.repository \}\}/);
   assert.match(inventoryYml, /tier1-orchestrate@/);
   assert.match(inventoryYml, /promote:/);
   assert.match(inventoryYml, /environment: release-promotion/);
@@ -78,6 +90,15 @@ test("canonical template enforces read-only pack, clean-runner publish, canvas p
   const inventoryWaveSection = inventoryYml.split("  enqueue-wave:")[1];
   assert.match(inventoryWaveSection, /needs: \[pack-emdash, publish-emdash, publish-npm\]/);
   assert.match(inventoryWaveSection, /needs\.publish-npm\.outputs\.status == 'published'/);
+
+  // tier1-promote MUST require live-journeys-token for private dinkuskit/live-journeys receipt fetch & attestation verify
+  const tier1PromoteAction = await readFile(
+    new URL("../../.github/actions/tier1-promote/action.yml", import.meta.url),
+    "utf8",
+  );
+  assert.match(tier1PromoteAction, /live-journeys-token:[\s\S]*?required: true/);
+  assert.match(tier1PromoteAction, /GH_TOKEN: \$\{\{ inputs\.live-journeys-token \}\}/);
+  assert.doesNotMatch(tier1PromoteAction, /GH_TOKEN: \$\{\{ github\.token \}\}/);
 
   // npm-only pnpm repo (host) has no EmDash pack/publish jobs and passes pnpm + verify_script + beta tags
   const hostYml = await renderCanonicalReleaseWorkflow({

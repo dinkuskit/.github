@@ -20,9 +20,11 @@ inputs:
     description: Scoped Release GitHub App token with contents:write for orphan CAS and stable tag push.
     required: true
   live-journeys-token:
-    description: Optional fine-grained token with Actions:write on dinkuskit/live-journeys for promoted tombstone sync.
-    required: false
-    default: ""
+    description: >-
+      Fine-grained token for dinkuskit/live-journeys (private repo) with
+      contents:read, attestations:read, and actions:write to fetch durable
+      wave receipts, verify Sigstore attestations, and sync promoted tombstones.
+    required: true
   expected-bundle-sha256:
     description: Optional 64-hex SHA-256 bundle digest pin to cross-check against the wave receipt.
     required: false
@@ -67,7 +69,7 @@ runs:
     - name: Fetch durable wave receipt and verify Sigstore build provenance attestation
       shell: bash
       env:
-        GH_TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ inputs.live-journeys-token }}
         WAVE_REPO: ${{ inputs.wave-repository }}
         WAVE_WORKFLOW: ${{ inputs.wave-workflow }}
         WAVE_STATE_BRANCH: ${{ inputs.wave-state-branch }}
@@ -75,6 +77,10 @@ runs:
         BETA_VERSION: ${{ inputs.beta-version }}
       run: |
         set -euo pipefail
+        if [ -z "$GH_TOKEN" ]; then
+          echo "::error title=Missing live-journeys-token::Fetching receipts and verifying attestations from private repository ${WAVE_REPO} requires DINKUS_LIVE_JOURNEYS_TOKEN (scopes: contents:read, attestations:read, actions:write)."
+          exit 1
+        fi
         if [ -z "$BETA_VERSION" ] || [ -z "$WAVE_ID" ]; then
           echo "::error title=Missing promote inputs::Promote requires both beta_version (X.Y.Z-beta.N) and wave_id."
           exit 1
